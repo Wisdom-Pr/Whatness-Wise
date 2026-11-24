@@ -1149,6 +1149,11 @@ function EntryCard({ entry, entries, expanded, onToggle }) {
           </>
         )}
       </div>
+      {entry.typed && (
+        <div style={{ fontFamily: "ui-sans-serif, system-ui", fontSize: 13, color: INK, background: "#FFF6D6", border: "1px solid #F2C744", borderRadius: 4, padding: "6px 10px", marginBottom: 10 }}>
+          You typed <i>{entry.typed}</i>. The correct spelling for this meaning is <b>{entry.term}</b>.
+        </div>
+      )}
       <p style={{ fontFamily: "ui-serif, Georgia, serif", fontSize: 16, color: INK, lineHeight: 1.6, margin: 0 }}>
         {entry.definition}
       </p>
@@ -1454,9 +1459,14 @@ function WiseApp() {
       if (!parsed.definition) {
         throw new Error("Response parsed but had no 'definition' field. Raw: " + JSON.stringify(parsed).slice(0, 300));
       }
+      // If the student typed a misspelling or the wrong homophone, show the correct word as the heading.
+      const fixed = (parsed.corrected || "").trim();
+      const isFixed = fixed && fixed.toLowerCase() !== term.toLowerCase();
+      const shownTerm = isFixed ? fixed : term;
       addEntry({
-        id: slugify(term),
-        term,
+        id: slugify(shownTerm),
+        term: shownTerm,
+        typed: isFixed ? term : null,
         domain: parsed.domain || "General",
         definition: parsed.definition,
         pair: null,

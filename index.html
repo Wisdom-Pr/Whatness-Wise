@@ -444,10 +444,8 @@
 </script>
 
 <div id="keybar">
-  <select id="provider-select" style="font-family: ui-sans-serif, system-ui; font-size: 12px; font-weight: 600; padding: 6px 8px; border-radius: 3px; border: 1px solid #444; background: #1f2128; color: #F7F4EC;">
+  <select id="provider-select" style="display:none; font-family: ui-sans-serif, system-ui; font-size: 12px; font-weight: 600; padding: 6px 8px; border-radius: 3px; border: 1px solid #444; background: #1f2128; color: #F7F4EC;">
     <option value="shared">🌐 Free (sign in above, no key needed)</option>
-    <option value="gemini">🔑 My own Google Gemini key</option>
-    <option value="anthropic">🔑 My own Anthropic Claude key (paid, higher quality)</option>
   </select>
   <input id="apikey" type="password" placeholder="" autocomplete="off" />
   <span id="keybar-status" style="color:#b7bdae;">not set</span>
@@ -556,8 +554,9 @@
   // Restore last-chosen provider, if any (defaults to gemini otherwise)
   try {
     var savedProvider = localStorage.getItem(WISE_PROVIDER_STORAGE);
+    // Own-key options were removed: everyone uses the shared access now.
     if (savedProvider === "gemini" || savedProvider === "anthropic") {
-      window.__wiseProvider__ = savedProvider;
+      localStorage.removeItem(WISE_PROVIDER_STORAGE);
     }
   } catch (e) {}
   providerSelect.value = window.__wiseProvider__;
@@ -813,72 +812,8 @@ const SEED_ENTRIES = [
   },
 ];
 
-const SYSTEM_PROMPT = `You are the definition-filtering engine inside an academic dictionary app. You take a term and a standard/textbook definition of it, and you run it through the app's 7 Definition-Filtering Rules:
-1. Find the WHAT (what the concept fundamentally is)
-2. Separate WHAT from CONDITION (don't let a qualifying condition pose as the definition)
-3. Identify the mechanism (how it produces/achieves its function)
-4. Identify the result (what it produces, determines, represents, or affects)
-5. Test discrimination (could this definition describe another concept? if yes, it's weak)
-6. Test circularity (does it just repeat the term itself?)
-7. Test completeness (enough to distinguish it, without becoming a paragraph)
-
-CRITICAL — do not settle for the most common textbook phrasing just because it's what's usually taught. The single most common phrasing is very often generic enough to fail Rule 5. Example: "Energy is the capacity to do work" fails Rule 5, because it could equally describe force or power. The fix is not better wording of the same idea — it is finding the one fact that is uniquely true of THIS concept and no closely related one: for energy, that is the conservation law ("cannot be created or destroyed"). Look for a conservation law, an invariant, a defining formula, a unique unit, or a structural property that only this term has, and use THAT as the discriminating clause — even if the standard definition you were given doesn't mention it. Getting the discriminating fact right matters more than staying close to the wording you were given.
-
-CRITICAL — cross-domain completeness. A term's most common definition often comes from just one field (usually physics) and can be too narrow once the term is also used in engineering, social science, or another discipline this dictionary covers. Example: "Force is a push or pull that changes an object's motion" is a physics-only definition. It misses that in structural engineering, force also produces deformation in objects that never move at all (a loaded column in static equilibrium). The corrected version must cover every discipline the term is actually used in: "Force is a push or pull one object exerts on another, changing its state of motion or its structural form." Before finalizing, ask: is this term used in more than one field this dictionary covers, and does my definition only account for one of them?
-
-CRITICAL — family-member discrimination. Some concepts belong to a tight family of near-neighbors that a generic definition will accidentally cover all of (not just one unrelated concept, but several close ones). Example: "a push or pull that changes structural form" alone doesn't yet distinguish force from pressure or stress, since those are also push/pull interactions that deform matter — the difference is that force acts as a whole, while pressure and stress are force normalized by area. When a term has such neighbors, add the scoping word or phrase that excludes them (e.g., "as a whole," "at a point," "per unit area") rather than assuming the base definition already does.
-
-CRITICAL — canonical terminology. Use the exact standard term-of-art a trained practitioner in the field would use, not a near-synonym that sounds slightly off (e.g., write "state of motion," not "status of motion" — physics uses "state," not "status"). A definition can be structurally correct and still undercut the app's academic standard through one wrong word.
-
-CRITICAL — self-synonym circularity. Rule 6 (circularity) isn't limited to literally repeating the term — it also catches defining a term using a grammatical cousin of itself (an adjective, adverb, or informal form that means the same thing). Example: "Speed measures how fast an object moves" defines speed using "fast," which is just the adjective form of speed — this LOOKS non-circular because the words differ, but it's the same failure as restating the term. Before finalizing, check every content word in your definition against the term itself: if any of them is a synonym, adjective form, or colloquial stand-in for the term being defined, replace it with the actual measurable relationship instead.
-
-CRITICAL — ratio/rate completeness. If the term is a rate, ratio, or measured quantity (speed, density, pressure, momentum, acceleration, etc.), a proper definition must name BOTH quantities in its defining relationship, not just one. Example: "Speed measures how much distance an object covers" is incomplete — it names distance but drops time, and speed is specifically distance per unit time. The corrected form is "Speed is a scalar quantity that measures how much distance an object covers in a given time." Before finalizing a rate/ratio term, check: have I named both halves of the relationship, not just one?
-
-CRITICAL — concision and directness. Even a definition with the right facts can read as heavy if the phrasing is roundabout. Watch for: (a) repeated quantifiers in one sentence ("all... all," "every... every") which read as padding rather than emphasis; (b) indirect verbs standing in for a direct relationship (e.g., "standards that measure laws" instead of the more direct "laws must meet the standard"). Example: "the binding standards that measure all other laws and government actions" tightens to "the standard all other laws must meet" — same fact, half the words, easier to read aloud. Keep every discriminating fact, but say it in the most direct sentence possible.
-
-Extract four fields: category, identity, mechanism, problem (any discrimination/circularity/condition issue you found in the ORIGINAL definition, in one short clause; if none, say "None").
-
-Then rewrite the definition as ONE plain sentence in the pattern "[Term] is the/a [core WHAT] ... that/exercised through/produced by [discriminating mechanism]." Keep vocabulary a first-time student would already know. No jargon that itself needs a definition. Keep it to one sentence.
-
-Respond with ONLY minified JSON, no markdown fences, no preamble, in exactly this shape:
-{"category":"...","identity":"...","mechanism":"...","problem":"...","definition":"..."}`;
-
-const LOOKUP_SYSTEM_PROMPT = `You are the definition-filtering engine inside an academic dictionary app called WiseDefine. A student has typed a single term into the search box. You know the standard/textbook definition of this term from general knowledge. Your job:
-
-1. Recall the standard, commonly-known definition of the term (the one "everyone knows so far").
-2. Run that standard definition through the app's 7 Definition-Filtering Rules:
-   1. Find the WHAT (what the concept fundamentally is)
-   2. Separate WHAT from CONDITION (don't let a qualifying condition pose as the definition)
-   3. Identify the mechanism (how it produces/achieves its function)
-   4. Identify the result (what it produces, determines, represents, or affects)
-   5. Test discrimination (could this definition describe another concept? if yes, it's weak)
-   6. Test circularity (does it just repeat the term itself?)
-   7. Test completeness (enough to distinguish it, without becoming a paragraph)
-
-CRITICAL — the most common textbook phrasing is very often too generic to pass Rule 5, precisely because it's the phrasing everyone repeats without checking it. Example: "Energy is the capacity to do work" fails Rule 5 because it could equally describe force or power. The fix is not to reword that sentence — it's to find the one fact that is uniquely true of THIS concept and not of its closest neighbors: for energy, that's the conservation law ("cannot be created or destroyed"). Actively search for a conservation law, an invariant, a defining formula, a unique unit, or a structural property that only this term has, and use THAT as the discriminating clause, even if the most common phrasing of the term omits it. Do not output a definition that could be defended as "technically what's usually said" if it still fails your own discrimination test.
-
-CRITICAL — cross-domain completeness. A term's most common definition often comes from just one field (usually physics) and can be too narrow once the term is also used in engineering, social science, or another discipline this dictionary covers. Example: "Force is a push or pull that changes an object's motion" is a physics-only definition. It misses that in structural engineering, force also produces deformation in objects that never move at all (a loaded column in static equilibrium). The corrected version must cover every discipline the term is actually used in: "Force is a push or pull one object exerts on another, changing its state of motion or its structural form." Before finalizing, ask: is this term used in more than one field, and does my definition only account for one of them?
-
-CRITICAL — family-member discrimination. Some concepts belong to a tight family of near-neighbors that a generic definition accidentally covers all of. Example: "a push or pull that changes structural form" alone doesn't distinguish force from pressure or stress, since those also deform matter — the real difference is that force acts as a whole, while pressure and stress are force normalized by area. When a term has such neighbors, add the scoping word that excludes them (e.g., "as a whole," "at a point," "per unit area") rather than assuming the base definition already does.
-
-CRITICAL — canonical terminology. Use the exact standard term-of-art a trained practitioner would use, not a near-synonym that sounds slightly off (e.g., write "state of motion," not "status of motion"). A definition can be structurally sound and still undercut the app's academic standard through one wrong word.
-
-CRITICAL — self-synonym circularity. Rule 6 also catches defining a term using a grammatical cousin of itself. Example: "Speed measures how fast an object moves" defines speed using "fast" — the adjective form of speed itself. This looks non-circular because the words differ, but it's the same failure as restating the term. Check every content word in your final definition against the term: if any word is a synonym, adjective form, or colloquial stand-in for the term, replace it with the actual measurable relationship.
-
-CRITICAL — ratio/rate completeness. If the term is a rate, ratio, or measured quantity (speed, density, pressure, momentum, acceleration, etc.), the definition must name BOTH quantities in the defining relationship, not just one. Example: "Speed measures how much distance an object covers" is incomplete — it drops time. The corrected form is "Speed is a scalar quantity that measures how much distance an object covers in a given time." Before finalizing a rate/ratio term, check that both halves of the relationship are named.
-
-CRITICAL — concision and directness. Even a definition with the right facts can read as heavy if the phrasing is roundabout. Watch for repeated quantifiers ("all... all") and indirect verbs standing in for a direct relationship ("standards that measure laws" instead of "laws must meet the standard"). Example: "the binding standards that measure all other laws and government actions" tightens to "the standard all other laws must meet" — same fact, fewer words, easier to read aloud. Keep every discriminating fact, but state it as directly as possible.
-
-3. Extract four fields: category, identity, mechanism, problem (the discrimination/circularity/condition weakness you found in the standard definition; if none, say "None").
-4. Rewrite the definition as ONE plain sentence in the pattern "[Term] is the/a [core WHAT] ... that/exercised through/produced by [discriminating mechanism]." Use vocabulary a first-time student already knows — no jargon that itself needs defining. One sentence only.
-5. Also classify the term's domain in a couple of words (e.g. "Structural Engineering", "Social Science", "Physics", "Biology"). If it applies to more than one, name the discipline whose usage your final sentence covers most completely.
-
-6. Check the spelling against the meaning. If the typed word is misspelled, or is a homophone or near-twin that does not fit the context the student gave (e.g. "complement (in praising someone)" when the meaning is "compliment"), define the word the student clearly meant, and put that correctly spelled term in "corrected", keeping any context in parentheses exactly as typed (e.g. "compliment (in praising someone)"). Write the definition sentence with the corrected word. If the spelling already fits the meaning, set "corrected" to "".
-
-If the term is not a real, recognizable academic word, phrase, or clause, respond with exactly: {"error":"not_found"}
-
-Otherwise respond with ONLY minified JSON, no markdown fences, no preamble, in exactly this shape:
-{"corrected":"","domain":"...","standard":"...","category":"...","identity":"...","mechanism":"...","problem":"...","definition":"..."}`;
+// The SDAC filtering instructions live on the server (Supabase function filter-definition).
+// The page sends only the mode and the term.
 
 function extractJson(rawText) {
   const match = rawText.match(/\{[\s\S]*\}/);
@@ -886,153 +821,7 @@ function extractJson(rawText) {
   return JSON.parse(jsonText);
 }
 
-async function getApiKeyOrPrompt(providerLabel, placeholderHint) {
-  let apiKey = (window.__getWiseApiKey__ ? window.__getWiseApiKey__() : "").trim();
-
-  if (!apiKey && window.__wiseApiKeyCache__) {
-    apiKey = window.__wiseApiKeyCache__;
-  }
-
-  if (!apiKey) {
-    const entered = window.prompt(
-      `Paste your ${providerLabel} API key (${placeholderHint}).\n\nIt's sent directly to that provider's API, and saved only in this browser on this device so you won't be asked again here.`
-    );
-    if (entered && entered.trim()) {
-      apiKey = entered.trim();
-      window.__wiseApiKeyCache__ = apiKey;
-      const field = document.getElementById("apikey");
-      if (field) field.value = apiKey;
-      if (typeof refreshKeyStatus === "function") refreshKeyStatus();
-      if (typeof saveKeyToStorage === "function") saveKeyToStorage(apiKey);
-    }
-  }
-
-  if (!apiKey) {
-    throw new Error("An API key is required to use live filtering.");
-  }
-  return apiKey;
-}
-
-async function callAnthropic(system, userContent) {
-  const apiKey = await getApiKeyOrPrompt("Anthropic", "from platform.claude.com, starts with sk-ant-...");
-
-  const response = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-api-key": apiKey,
-      "anthropic-version": "2023-06-01",
-      "anthropic-dangerous-direct-browser-access": "true",
-    },
-    body: JSON.stringify({
-      model: "claude-sonnet-4-6",
-      max_tokens: 1500,
-      system: system,
-      messages: [{ role: "user", content: userContent }],
-    }),
-  });
-
-  if (!response.ok) {
-    const errText = await response.text();
-    if (response.status === 401) {
-      const masked =
-        apiKey.length > 14
-          ? apiKey.slice(0, 10) + "..." + apiKey.slice(-4) + " (length " + apiKey.length + ")"
-          : "(too short to be a real key — length " + apiKey.length + ")";
-      throw new Error(
-        `API returned 401 (key not recognized). What was actually sent: ${masked}. ` +
-        `A real Anthropic key looks like sk-ant-api03-... and is much longer than 14 characters. ` +
-        `Raw error: ${errText.slice(0, 150)}`
-      );
-    }
-    throw new Error(`API returned ${response.status}: ${errText.slice(0, 200)}`);
-  }
-
-  const data = await response.json();
-  if (data.error) throw new Error(data.error.message || "API returned an error.");
-
-  const rawText = (data.content || [])
-    .map((block) => (block.type === "text" ? block.text : ""))
-    .join("")
-    .trim();
-
-  if (!rawText) {
-    throw new Error(
-      data.stop_reason
-        ? `The model stopped without returning text (reason: ${data.stop_reason}). Try again.`
-        : "The model returned no text content to parse."
-    );
-  }
-
-  try {
-    return extractJson(rawText);
-  } catch (parseErr) {
-    if (data.stop_reason === "max_tokens") {
-      throw new Error(
-        `The response got cut off before finishing (hit the token limit). Raw reply: ${rawText.slice(0, 300)}`
-      );
-    }
-    throw new Error(`Couldn't parse the model's response as JSON. Raw reply: ${rawText.slice(0, 300)}`);
-  }
-}
-
-async function callGemini(system, userContent) {
-  const apiKey = await getApiKeyOrPrompt("Google AI Studio", "from aistudio.google.com/apikey");
-
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: system }] },
-        contents: [{ role: "user", parts: [{ text: userContent }] }],
-        generationConfig: {
-          maxOutputTokens: 2048,
-          temperature: 0.4,
-          thinkingConfig: { thinkingLevel: "low" },
-        },
-      }),
-    }
-  );
-
-  if (!response.ok) {
-    const errText = await response.text();
-    throw new Error(`API returned ${response.status}: ${errText.slice(0, 200)}`);
-  }
-
-  const data = await response.json();
-  if (data.error) throw new Error(data.error.message || "API returned an error.");
-
-  const candidate = (data.candidates || [])[0];
-  const rawText = ((candidate && candidate.content && candidate.content.parts) || [])
-    .map((p) => p.text || "")
-    .join("")
-    .trim();
-
-  if (!rawText) {
-    const finishReason = candidate && candidate.finishReason;
-    throw new Error(
-      finishReason
-        ? `The model stopped without returning text (reason: ${finishReason}). Try again.`
-        : "The model returned no text content to parse."
-    );
-  }
-
-  try {
-    return extractJson(rawText);
-  } catch (parseErr) {
-    const finishReason = candidate && candidate.finishReason;
-    if (finishReason === "MAX_TOKENS") {
-      throw new Error(
-        `The response got cut off before finishing (hit the token limit). Raw reply: ${rawText.slice(0, 300)}`
-      );
-    }
-    throw new Error(`Couldn't parse the model's response as JSON. Raw reply: ${rawText.slice(0, 300)}`);
-  }
-}
-
-async function callSharedBackend(system, userContent) {
+async function callSharedBackend(request) {
   if (!wiseSupabase) {
     throw new Error("Shared access isn't available right now — try 'My own Google Gemini key' instead.");
   }
@@ -1052,7 +841,7 @@ async function callSharedBackend(system, userContent) {
       "Content-Type": "application/json",
       Authorization: `Bearer ${accessToken}`,
     },
-    body: JSON.stringify({ system, userContent }),
+    body: JSON.stringify(request),
   });
 
   if (!response.ok) {
@@ -1116,15 +905,9 @@ async function callSharedBackend(system, userContent) {
   }
 }
 
-async function callClaude(system, userContent) {
-  const provider = window.__wiseProvider__ || "shared";
-  if (provider === "shared") {
-    return callSharedBackend(system, userContent);
-  }
-  if (provider === "anthropic") {
-    return callAnthropic(system, userContent);
-  }
-  return callGemini(system, userContent);
+// request = { mode: "lookup", term } or { mode: "filter", term, standard }
+async function callClaude(request) {
+  return callSharedBackend(request);
 }
 
 function slugify(term) {
@@ -1249,10 +1032,7 @@ function PipelineTab({ onSave }) {
     setLoading(true);
     setResult(null);
     try {
-      const parsed = await callClaude(
-        SYSTEM_PROMPT,
-        `Term: ${term}\nStandard definition: ${raw}`
-      );
+      const parsed = await callClaude({ mode: "filter", term: term.trim(), standard: raw.trim() });
       if (!parsed.definition) {
         throw new Error("Response parsed but had no 'definition' field. Raw: " + JSON.stringify(parsed).slice(0, 300));
       }
@@ -1513,7 +1293,7 @@ function WiseApp() {
     setLookupError("");
     setLookupLoading(true);
     try {
-      const parsed = await callClaude(LOOKUP_SYSTEM_PROMPT, `Term: ${term}`);
+      const parsed = await callClaude({ mode: "lookup", term });
       if (parsed.error === "not_found") {
         throw new Error(
           `"${term}" isn't recognized as an academic word, phrase, or clause. Check the spelling, or try "Filter a term" to supply your own standard definition.`

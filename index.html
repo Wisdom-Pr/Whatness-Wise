@@ -935,8 +935,27 @@ function changesText(changes) {
   return changes.map((c, i) => <div key={i}>{c}</div>);
 }
 
+// v7 filter: plain names for the reviewer's tests.
+const TEST_NAMES = {
+  truth: "a claim is not true in all cases",
+  units: "units do not match",
+  neighbour: "could also describe a related concept",
+  cut: "not true when shortened",
+  plain_word: "uses a word a learner would need to look up",
+  consistency: "breakdown and definition disagree",
+  changes: "changes listed but not made",
+  circularity: "defines the term with itself",
+  length: "too long",
+  flagged: "the flagged problem is not fixed",
+};
+
+// Remove a label copied into a field, e.g. "Core idea: ..." -> "...".
+function stripLabel(v) {
+  return typeof v === "string" ? v.replace(/^\s*(core idea|mechanism|identity|category)\s*:\s*/i, "") : v;
+}
+
 // v6 filter: small label showing whether the definition passed the separate review.
-function StatusNote({ status }) {
+function StatusNote({ status, review }) {
   if (status === "verified") {
     return (
       <div style={{ fontFamily: "ui-sans-serif, system-ui", fontSize: 12, color: PINE, marginTop: 8 }}>
@@ -948,6 +967,11 @@ function StatusNote({ status }) {
     return (
       <div style={{ fontFamily: "ui-sans-serif, system-ui", fontSize: 13, color: INK, background: "#FFF6D6", border: "1px solid #F2C744", borderRadius: 4, padding: "6px 10px", marginTop: 10 }}>
         Under review: this definition did not pass every check yet.
+        {review && Array.isArray(review.failed) && review.failed.length > 0 && (
+          <div style={{ marginTop: 4, fontSize: 12, color: "#6b5a1e" }}>
+            Failed: {review.failed.map((t) => TEST_NAMES[t] || t).join("; ")}
+          </div>
+        )}
       </div>
     );
   }
@@ -1028,13 +1052,13 @@ function EntryCard({ entry, entries, expanded, onToggle }) {
       <p style={{ fontFamily: "ui-serif, Georgia, serif", fontSize: 16, color: INK, lineHeight: 1.6, margin: 0 }}>
         {entry.definition}
       </p>
-      <StatusNote status={entry.fields.status} />
+      <StatusNote status={entry.fields.status} review={entry.fields.review} />
       <ShareRow entry={entry} />
       {expanded && (
         <div style={{ marginTop: 14, background: "#FDFCF7", border: `1px solid ${RULE}`, borderRadius: 3, padding: "10px 14px" }}>
           <FieldRow label="Category" value={entry.fields.category} />
           <FieldRow label="Identity" value={entry.fields.identity} />
-          <FieldRow label={entry.fields.coreLabel || "Mechanism"} value={entry.fields.mechanism} />
+          <FieldRow label={entry.fields.coreLabel || "Mechanism"} value={stripLabel(entry.fields.mechanism)} />
           {changesText(entry.fields.changes)
             ? <FieldRow label="Changes" value={changesText(entry.fields.changes)} tone={CRIMSON} />
             : <FieldRow label="Resolved" value={entry.fields.problem} tone={CRIMSON} />}
@@ -1080,6 +1104,7 @@ function PipelineTab({ onSave }) {
             coreLabel: parsed.core_label,
             changes: parsed.changes,
             status: parsed.status,
+            review: parsed.review,
           },
         });
       }
@@ -1174,7 +1199,7 @@ function PipelineTab({ onSave }) {
           </div>
           <FieldRow label="Category" value={result.category} />
           <FieldRow label="Identity" value={result.identity} />
-          <FieldRow label={result.core_label || "Mechanism"} value={result.mechanism} />
+          <FieldRow label={result.core_label || "Mechanism"} value={stripLabel(result.mechanism)} />
           <FieldRow label="Flagged" value={result.problem} tone={CRIMSON} />
           {changesText(result.changes) && <FieldRow label="Changes" value={changesText(result.changes)} tone={CRIMSON} />}
 
@@ -1184,7 +1209,7 @@ function PipelineTab({ onSave }) {
           <p style={{ fontFamily: "ui-serif, Georgia, serif", fontSize: 17, color: INK, lineHeight: 1.6, margin: 0, fontStyle: "italic" }}>
             {result.definition}
           </p>
-          <StatusNote status={result.status} />
+          <StatusNote status={result.status} review={result.review} />
           <p style={{ fontFamily: "ui-sans-serif, system-ui", fontSize: 12, color: PINE, marginTop: 12 }}>
             Added to the Dictionary tab for this session.
           </p>
@@ -1354,6 +1379,7 @@ function WiseApp() {
           coreLabel: parsed.core_label,
           changes: parsed.changes,
           status: parsed.status,
+          review: parsed.review,
         },
       });
       setQuery("");

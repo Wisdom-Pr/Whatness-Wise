@@ -929,6 +929,31 @@ function FieldRow({ label, value, tone }) {
   );
 }
 
+// v6 filter: list of changes the filter made, shown one per line.
+function changesText(changes) {
+  if (!Array.isArray(changes) || changes.length === 0) return null;
+  return changes.map((c, i) => <div key={i}>{c}</div>);
+}
+
+// v6 filter: small label showing whether the definition passed the separate review.
+function StatusNote({ status }) {
+  if (status === "verified") {
+    return (
+      <div style={{ fontFamily: "ui-sans-serif, system-ui", fontSize: 12, color: PINE, marginTop: 8 }}>
+        ✓ Verified: passed every check
+      </div>
+    );
+  }
+  if (status === "under_review") {
+    return (
+      <div style={{ fontFamily: "ui-sans-serif, system-ui", fontSize: 13, color: INK, background: "#FFF6D6", border: "1px solid #F2C744", borderRadius: 4, padding: "6px 10px", marginTop: 10 }}>
+        Under review: this definition did not pass every check yet.
+      </div>
+    );
+  }
+  return null;
+}
+
 function ShareRow({ entry }) {
   const [copied, setCopied] = useState(false);
   const site = "https://wisedefine.wisdompro.tech/";
@@ -1003,13 +1028,16 @@ function EntryCard({ entry, entries, expanded, onToggle }) {
       <p style={{ fontFamily: "ui-serif, Georgia, serif", fontSize: 16, color: INK, lineHeight: 1.6, margin: 0 }}>
         {entry.definition}
       </p>
+      <StatusNote status={entry.fields.status} />
       <ShareRow entry={entry} />
       {expanded && (
         <div style={{ marginTop: 14, background: "#FDFCF7", border: `1px solid ${RULE}`, borderRadius: 3, padding: "10px 14px" }}>
           <FieldRow label="Category" value={entry.fields.category} />
           <FieldRow label="Identity" value={entry.fields.identity} />
-          <FieldRow label="Mechanism" value={entry.fields.mechanism} />
-          <FieldRow label="Resolved" value={entry.fields.problem} tone={CRIMSON} />
+          <FieldRow label={entry.fields.coreLabel || "Mechanism"} value={entry.fields.mechanism} />
+          {changesText(entry.fields.changes)
+            ? <FieldRow label="Changes" value={changesText(entry.fields.changes)} tone={CRIMSON} />
+            : <FieldRow label="Resolved" value={entry.fields.problem} tone={CRIMSON} />}
         </div>
       )}
     </div>
@@ -1049,6 +1077,9 @@ function PipelineTab({ onSave }) {
             identity: parsed.identity,
             mechanism: parsed.mechanism,
             problem: parsed.problem,
+            coreLabel: parsed.core_label,
+            changes: parsed.changes,
+            status: parsed.status,
           },
         });
       }
@@ -1143,8 +1174,9 @@ function PipelineTab({ onSave }) {
           </div>
           <FieldRow label="Category" value={result.category} />
           <FieldRow label="Identity" value={result.identity} />
-          <FieldRow label="Mechanism" value={result.mechanism} />
+          <FieldRow label={result.core_label || "Mechanism"} value={result.mechanism} />
           <FieldRow label="Flagged" value={result.problem} tone={CRIMSON} />
+          {changesText(result.changes) && <FieldRow label="Changes" value={changesText(result.changes)} tone={CRIMSON} />}
 
           <div style={{ fontFamily: "ui-sans-serif, system-ui", fontSize: 11, fontWeight: 600, letterSpacing: "0.03em", color: PINE, marginTop: 18, marginBottom: 8 }}>
             FILTERED DEFINITION
@@ -1152,6 +1184,7 @@ function PipelineTab({ onSave }) {
           <p style={{ fontFamily: "ui-serif, Georgia, serif", fontSize: 17, color: INK, lineHeight: 1.6, margin: 0, fontStyle: "italic" }}>
             {result.definition}
           </p>
+          <StatusNote status={result.status} />
           <p style={{ fontFamily: "ui-sans-serif, system-ui", fontSize: 12, color: PINE, marginTop: 12 }}>
             Added to the Dictionary tab for this session.
           </p>
@@ -1318,6 +1351,9 @@ function WiseApp() {
           identity: parsed.identity,
           mechanism: parsed.mechanism,
           problem: parsed.problem,
+          coreLabel: parsed.core_label,
+          changes: parsed.changes,
+          status: parsed.status,
         },
       });
       setQuery("");

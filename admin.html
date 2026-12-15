@@ -386,6 +386,11 @@ async function loadDefs() {
   if (r.error) { document.getElementById("defs").textContent = "Couldn't load saved definitions: " + r.error.message; return; }
   defs = r.data || []; renderDefs();
 }
+// The saved text may be the engine's JSON answer; show just its definition sentence for editing.
+function sdDefinition(text) {
+  try { var m = String(text).match(/\{[\s\S]*\}/); var o = JSON.parse(m ? m[0] : text); if (o && o.definition) return o.definition; } catch (e) {}
+  return String(text).split("\n").find(function (l) { return l.trim(); }) || "";
+}
 function renderDefs() {
   var q = (document.getElementById("def-q").value || "").toLowerCase();
   var rows = defs.filter(function (d) { return !q || String(d.definition || "").toLowerCase().indexOf(q) !== -1; });
@@ -398,8 +403,26 @@ function renderDefs() {
     return '<details class="fb" style="padding:10px"><summary style="cursor:pointer;font-size:14px"><strong>' + esc(first.replace(/[#*_`]/g, "").slice(0, 120)) + '</strong>' +
       '<div class="meta" style="margin:4px 0 0">' + esc(fmt(d.created_at)) + ' · ' + esc(d.model || "") + ' · reused ' + (d.hits || 0) + ' time' + (d.hits === 1 ? '' : 's') + '</div></summary>' +
       '<div class="msg" style="margin-top:10px">' + esc(text) + '</div>' +
-      '<button class="danger" data-k="' + esc(d.key) + '">Delete this saved definition</button></details>';
+      '<div style="margin:10px 0 4px;font-size:12px;color:#444">To correct the wording, type the term as students search it, edit the definition, and approve. An approved definition replaces this one for everyone.</div>' +
+      '<div class="row" style="margin-bottom:6px"><label style="font-size:12px">Term&nbsp;</label><input type="text" id="sd-term-' + i + '" placeholder="e.g. integration (in math)" style="min-width:240px" /></div>' +
+      '<textarea id="sd-def-' + i + '" rows="3" style="width:100%;font-family:Georgia,serif;font-size:15px;padding:8px;border:1px solid var(--line);border-radius:4px">' + esc(sdDefinition(text)) + '</textarea>' +
+      '<div class="row" style="margin-top:6px"><button class="primary" data-sd="' + i + '">Approve with this wording</button>' +
+      '<button class="danger" data-k="' + esc(d.key) + '">Delete this saved definition</button><span class="msgline" id="sd-msg-' + i + '"></span></div></details>';
   }).join("");
+  box.querySelectorAll("button[data-sd]").forEach(function (b) {
+    b.onclick = async function () {
+      var i = Number(b.dataset.sd), d = rows[i], msg = document.getElementById("sd-msg-" + i);
+      var term = document.getElementById("sd-term-" + i).value.trim();
+      var def = document.getElementById("sd-def-" + i).value.trim();
+      if (!term || !def) { msg.textContent = "Fill in both the term and the definition."; return; }
+      b.disabled = true; msg.textContent = "Saving…";
+      var r = await sb.rpc("admin_approve_definition", { p_key: d.key, p_term: term, p_definition: def });
+      b.disabled = false;
+      if (r.error) { msg.textContent = "Couldn't approve: " + r.error.message; return; }
+      msg.textContent = "Approved. It now appears under Approved definitions, where you can edit the breakdown too.";
+      setTimeout(function () { loadApproved(); loadDefs(); }, 800);
+    };
+  });
   box.querySelectorAll("button[data-k]").forEach(function (b) {
     b.onclick = async function () {
       if (!confirm("Delete this saved definition? The next lookup of this term will create a fresh one.")) return;

@@ -914,10 +914,14 @@ function renderBatchList() {
         '<div style="font-size:12px;color:#444;margin-bottom:8px">' +
         (res.standard ? '<div><em>Standard:</em> ' + esc(res.standard) + '</div>' : '') +
         '<div><em>Category:</em> ' + esc(res.category) + '</div><div><em>Identity:</em> ' + esc(res.identity) + '</div>' +
-        '<div><em>Mechanism:</em> ' + esc(res.mechanism) + '</div><div><em>Resolved:</em> ' + esc(res.problem) + '</div>' +
+        '<div><em>Mechanism:</em> ' + esc(String(res.mechanism || "").replace(/^[a-z]/, function (c) { return c.toUpperCase(); })) + '</div><div><em>Resolved:</em> ' + esc(res.problem) + '</div>' +
         (res.domain ? '<div><em>WiseDefine domain:</em> ' + esc(res.domain) + '</div>' : '') + '</div>';
     }
-    if (bHeld(row) && res.failed && res.failed.length) html += '<div style="font-size:12px;color:#8a6d1a;margin-bottom:6px">Checker: ' + esc([].concat(res.failed).map(function (t) { return (typeof REVIEW_TEST_NAMES !== "undefined" && REVIEW_TEST_NAMES[t]) || t; }).join("; ")) + '</div>';
+    var bFailed = res && ((res.failed && res.failed.length ? res.failed : null) || (res.review && res.review.failed) || []);
+    var bFix = (res && res.review && res.review.fix_instructions) || [];
+    if (bHeld(row)) html += '<div style="font-size:12px;color:#8a6d1a;margin-bottom:6px"><strong>Why held:</strong> ' +
+      (bFailed.length ? esc([].concat(bFailed).map(function (t) { return (typeof REVIEW_TEST_NAMES !== "undefined" && REVIEW_TEST_NAMES[t]) || t; }).join("; ")) : (res.status === "unchecked" ? "this result came from the saved store, so the checker's notes were not kept" : "the checker gave no reason (older result)")) +
+      (bFix.length ? '<br><strong>Checker asked for:</strong> ' + esc([].concat(bFix).join(" ")) : '') + '</div>';
     if (row && row.error) html += '<div style="font-size:12px;color:#A6363C;margin-bottom:6px">' + esc(row.error) + '</div>';
     html += '<div class="row">';
     if (st === "done" || st === "rejected") html += '<button class="primary" data-ba="approve" data-id="' + esc(it.id) + '">Approve</button>';

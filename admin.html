@@ -811,7 +811,7 @@ async function runLibCheck() {
   var okd = lcOk(), hidden = 0;
   var rows = found.filter(function (x) { var key = x.e.id + "|" + x.text; if (x.level === "look" && (okd[key] || (LC_REVIEWED[x.e.id] && /doesn't describe a method/.test(x.text)))) { hidden++; return false; } return true; });
   var nf = rows.filter(function (x) { return x.level === "fix"; }).length, nl = rows.length - nf;
-  msg.textContent = all.length + " definitions checked: " + nf + " to fix, " + nl + " to look at" + (hidden ? " (" + hidden + " you marked fine are hidden)" : "") + ".";
+  msg.textContent = all.length + " definitions checked: " + nf + " to fix, " + nl + " to look at" + (hidden ? " (" + hidden + " already reviewed are hidden)" : "") + ".";
   if (!rows.length) { out.innerHTML = '<p style="font-size:14px;color:#1a6b3a"><strong>No faults found.</strong></p>'; btn.disabled = false; return; }
   rows.sort(function (a, b) { return (a.level === "fix" ? 0 : 1) - (b.level === "fix" ? 0 : 1); });
   out.innerHTML = '<div style="overflow-x:auto"><table><tr><th></th><th>Term</th><th>Collection</th><th>What the check found</th><th></th></tr>' +

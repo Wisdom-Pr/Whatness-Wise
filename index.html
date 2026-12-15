@@ -1275,7 +1275,9 @@ function WiseApp() {
   }, [entries, library]);
 
   // A term can also be found by its other names (e.g. "ADHD", "flu").
-  const names = (e) => [e.term, ...(Array.isArray(e.aliases) ? e.aliases : [])].map(normalize);
+  // The term itself, the term without its "(field)" label, then its other names.
+  const baseTerm = (t) => t.replace(/\s*\([^)]*\)\s*$/, "");
+  const names = (e) => [e.term, baseTerm(e.term), ...(Array.isArray(e.aliases) ? e.aliases : [])].map(normalize);
   const nameMatches = (n, q) => {
     const words = n.split(" ");
     return n.includes(q) || q.split(" ").every((qw) => words.some((w) => w.startsWith(qw)));
@@ -1287,7 +1289,9 @@ function WiseApp() {
     if (t.split(" ").some((w) => w.startsWith(q))) return 2;
     return 3;
   };
-  const rank = (e, q) => Math.min(...names(e).map((t) => rankName(t, q)));
+  // A match on the term itself outranks a match on an abbreviation or other name
+  // (so "Art" comes before Antiretroviral therapy, whose short name is ART).
+  const rank = (e, q) => Math.min(...names(e).map((t, i) => rankName(t, q) + (i > 1 ? 0.5 : 0)));
 
   const suggestions = (() => {
     const q = normalize(query);

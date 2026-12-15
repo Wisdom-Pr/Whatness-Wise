@@ -87,7 +87,7 @@ async function start() {
     return;
   }
   renderShell();
-  loadStats(); loadRequests(); loadAccounts(); loadReview(); loadDefs(); loadSwitch(); loadFeedback(); loadWords(); loadBlocked(); loadBatch(); loadLicenses();
+  loadStats(); loadRequests(); loadAccounts(); loadReview(); loadApproved(); loadDefs(); loadSwitch(); loadFeedback(); loadWords(); loadBlocked(); loadBatch(); loadLicenses();
 }
 
 function renderShell() {
@@ -105,6 +105,7 @@ function renderShell() {
     '<h2>Flexible payment requests</h2><div class="panel"><div class="row" style="margin-bottom:8px"><select id="pr-filter"><option value="open">Open (new + contacted)</option><option value="granted">Granted</option><option value="declined">Declined</option><option value="all">All</option></select></div><div id="pr-list">Loading…</div></div>' +
     '<h2>Accounts</h2><div class="panel"><div class="row" style="margin-bottom:8px"><input type="text" id="acc-q" placeholder="search email" /><span id="acc-count" style="font-size:12px;color:#6b6b72"></span></div><div style="overflow-x:auto"><table id="acc"></table></div></div>' +
     '<h2>Held for review</h2><div class="panel"><p style="font-size:13px;margin-top:0">Definitions the reviewer held back. Correct the wording if needed, check the term, then Approve. Approved definitions always win, even after filter updates.</p><div class="row" style="margin-bottom:8px"><button id="rv-refresh">Refresh</button><span id="rv-count" style="font-size:12px;color:#6b6b72"></span></div><div id="review">Loading…</div></div>' +
+    '<h2>Approved definitions</h2><div class="panel"><p style="font-size:13px;margin-top:0">Definitions you approved. These always win. Open one to edit the definition and its breakdown, or remove the approval so the filter defines the term again.</p><div class="row" style="margin-bottom:8px"><input type="text" id="ap-q" placeholder="search term" /><span id="ap-count" style="font-size:12px;color:#6b6b72"></span></div><div id="approved">Loading…</div></div>' +
     '<h2>Saved definitions</h2><div class="panel"><div class="row" style="margin-bottom:8px"><input type="text" id="def-q" placeholder="search text" /><span id="def-count" style="font-size:12px;color:#6b6b72"></span></div><div id="defs">Loading…</div></div>' +
     batchSectionHtml() +
     '<h2>Feedback</h2>' +
@@ -135,6 +136,7 @@ function renderShell() {
   document.getElementById("pr-filter").onchange = loadRequests;
   document.getElementById("def-q").oninput = renderDefs;
   document.getElementById("rv-refresh").onclick = loadReview;
+  document.getElementById("ap-q").oninput = renderApproved;
   wireBatch();
 }
 
@@ -241,7 +243,63 @@ function renderReview() {
       var r = await sb.rpc("admin_approve_definition", { p_key: row.key, p_term: term, p_definition: def });
       if (r.error) { msg.textContent = "Couldn't approve: " + r.error.message; b.disabled = false; return; }
       msg.textContent = "Approved.";
-      setTimeout(function () { loadReview(); loadDefs(); }, 600);
+      setTimeout(function () { loadReview(); loadApproved(); loadDefs(); }, 600);
+    };
+  });
+}
+
+// ===== Approved definitions: edit or remove =====
+var approvedRows = [];
+async function loadApproved() {
+  var r = await sb.rpc("admin_approved_list");
+  var box = document.getElementById("approved");
+  if (r.error) { box.textContent = "Couldn't load approved definitions: " + r.error.message; return; }
+  approvedRows = r.data || []; renderApproved();
+}
+function renderApproved() {
+  var box = document.getElementById("approved");
+  var q = (document.getElementById("ap-q").value || "").toLowerCase();
+  var rows = approvedRows.filter(function (x) { return !q || String(x.term).indexOf(q) !== -1; });
+  document.getElementById("ap-count").textContent = rows.length + " of " + approvedRows.length;
+  if (!rows.length) { box.innerHTML = '<p style="font-size:13px;color:#6b6b72;margin:0">Nothing here.</p>'; return; }
+  var inp = 'style="width:100%;padding:6px;border:1px solid var(--line);border-radius:4px;font-size:13px;margin-bottom:6px"';
+  box.innerHTML = rows.map(function (x) {
+    var a = x.answer || {}, i = approvedRows.indexOf(x);
+    return '<details class="fb" style="padding:10px"><summary style="cursor:pointer;font-size:14px"><strong>' + esc(a.term || x.term) + '</strong>' +
+      '<div class="meta" style="margin:4px 0 0">' + esc(String(a.definition || "").slice(0, 140)) + '</div></summary>' +
+      '<div style="margin-top:10px;font-size:12px">' +
+        '<label>Definition</label><textarea id="ap-def-' + i + '" rows="3" ' + inp.replace('font-size:13px', 'font-size:15px;font-family:Georgia,serif') + '>' + esc(a.definition || "") + '</textarea>' +
+        '<label>Category</label><input type="text" id="ap-cat-' + i + '" value="' + esc(a.category || "") + '" ' + inp + ' />' +
+        '<label>Identity</label><textarea id="ap-id-' + i + '" rows="2" ' + inp + '>' + esc(a.identity || "") + '</textarea>' +
+        '<label>' + esc(a.core_label || "Mechanism") + '</label><textarea id="ap-mech-' + i + '" rows="2" ' + inp + '>' + esc(a.mechanism || "") + '</textarea>' +
+      '</div>' +
+      '<div class="row"><button class="primary" data-ap-save="' + i + '">Save changes</button>' +
+      '<button class="danger" data-ap-del="' + i + '">Remove approval</button><span class="msgline" id="ap-msg-' + i + '"></span></div></details>';
+  }).join("");
+  box.querySelectorAll("button[data-ap-save]").forEach(function (b) {
+    b.onclick = async function () {
+      var i = Number(b.dataset.apSave), x = approvedRows[i], msg = document.getElementById("ap-msg-" + i);
+      var def = document.getElementById("ap-def-" + i).value.trim();
+      if (!def) { msg.textContent = "The definition can't be empty."; return; }
+      b.disabled = true; msg.textContent = "Saving…";
+      var r = await sb.rpc("admin_update_approved", {
+        p_term: x.term, p_definition: def,
+        p_category: document.getElementById("ap-cat-" + i).value,
+        p_identity: document.getElementById("ap-id-" + i).value,
+        p_mechanism: document.getElementById("ap-mech-" + i).value
+      });
+      b.disabled = false;
+      msg.textContent = r.error ? "Couldn't save: " + r.error.message : "Saved.";
+      if (!r.error) loadApproved();
+    };
+  });
+  box.querySelectorAll("button[data-ap-del]").forEach(function (b) {
+    b.onclick = async function () {
+      var i = Number(b.dataset.apDel), x = approvedRows[i];
+      if (!confirm('Remove the approval for "' + x.term + '"? The filter will define it again on the next lookup.')) return;
+      var r = await sb.rpc("admin_remove_approval", { p_term: x.term });
+      if (r.error) { alert("Couldn't remove: " + r.error.message); return; }
+      loadApproved();
     };
   });
 }

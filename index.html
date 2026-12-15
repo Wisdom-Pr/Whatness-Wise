@@ -918,7 +918,32 @@ function slugify(term) {
     .replace(/(^-|-$)/g, "");
 }
 
+// One look for every definition, saved or new: rows start with a capital letter,
+// short labels (Category, Identity, Mechanism) carry no full stop, sentences end with one.
+function capFirst(t) {
+  const w = t.split(/\s/)[0];
+  if (/[A-Z]/.test(w.slice(1))) return t; // keep words such as pH or eBay as written
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+function tidyLabel(v) {
+  if (typeof v !== "string") return v;
+  let t = v.trim();
+  if (!t) return t;
+  t = capFirst(t);
+  if (t.endsWith(".") && !/etc\.$/.test(t)) t = t.slice(0, -1);
+  return t;
+}
+function tidySentence(v) {
+  if (typeof v !== "string") return v;
+  let t = v.trim();
+  if (!t) return t;
+  t = capFirst(t);
+  if (!/[.?!]$/.test(t)) t += ".";
+  return t;
+}
+
 function FieldRow({ label, value, tone }) {
+  if (typeof value === "string") value = (label === "Resolved" || label === "Flagged" ? tidySentence(value) : tidyLabel(value));
   return (
     <div style={{ display: "flex", gap: 10, padding: "7px 0", borderBottom: `1px solid ${RULE}` }}>
       <div style={{ width: 92, flexShrink: 0, fontSize: 12, letterSpacing: "0.02em", color: tone || NAVY, fontWeight: 600, fontFamily: "ui-sans-serif, system-ui" }}>
@@ -932,7 +957,7 @@ function FieldRow({ label, value, tone }) {
 // v6 filter: list of changes the filter made, shown one per line.
 function changesText(changes) {
   if (!Array.isArray(changes) || changes.length === 0) return null;
-  return changes.map((c, i) => <div key={i}>{c}</div>);
+  return changes.map((c, i) => <div key={i}>{tidyLabel(String(c))}</div>);
 }
 
 // v7 filter: plain names for the reviewer's tests.
@@ -1055,7 +1080,7 @@ function EntryCard({ entry, entries, expanded, onToggle }) {
         </div>
       )}
       <p style={{ fontFamily: "ui-serif, Georgia, serif", fontSize: 16, color: INK, lineHeight: 1.6, margin: 0 }}>
-        {entry.definition}
+        {tidySentence(entry.definition)}
       </p>
       <StatusNote status={entry.fields.status} review={entry.fields.review} />
       <ShareRow entry={entry} />
@@ -1212,7 +1237,7 @@ function PipelineTab({ onSave }) {
             FILTERED DEFINITION
           </div>
           <p style={{ fontFamily: "ui-serif, Georgia, serif", fontSize: 17, color: INK, lineHeight: 1.6, margin: 0, fontStyle: "italic" }}>
-            {result.definition}
+            {tidySentence(result.definition)}
           </p>
           <StatusNote status={result.status} review={result.review} />
           <p style={{ fontFamily: "ui-sans-serif, system-ui", fontSize: 12, color: PINE, marginTop: 12 }}>

@@ -972,6 +972,11 @@ function StatusNote({ status, review }) {
             Failed: {review.failed.map((t) => TEST_NAMES[t] || t).join("; ")}
           </div>
         )}
+        {review && Array.isArray(review.fix_instructions) && review.fix_instructions.length > 0 && (
+          <ul style={{ margin: "6px 0 0 18px", padding: 0, fontSize: 12, color: "#6b5a1e", lineHeight: 1.45 }}>
+            {review.fix_instructions.map((f, i) => <li key={i}>{f}</li>)}
+          </ul>
+        )}
       </div>
     );
   }

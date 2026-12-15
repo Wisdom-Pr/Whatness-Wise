@@ -703,7 +703,7 @@ function batchSectionHtml() {
     '</div>' +
     '<div class="msgline" id="b-line"></div>' +
     '<h3 style="font-size:15px;margin:16px 0 8px">Review</h3>' +
-    '<div class="row" style="margin-bottom:8px">' +
+    '<div class="row" id="b-bar" style="margin-bottom:8px;position:sticky;top:0;z-index:5;background:#fff;padding:8px 0;border-bottom:1px solid #e6e1d3">' +
       '<select id="b-filter"><option value="done">To review</option><option value="approved">Approved</option><option value="rejected">Rejected (original kept)</option><option value="not_found">Not recognised</option><option value="failed">Failed</option><option value="pending">Not yet defined</option><option value="all">All</option></select>' +
       '<select id="b-coll"><option value="all">All collections</option><option value="stem">STEM</option><option value="bal">Business, Administration and Law</option><option value="hw">Health and Welfare</option><option value="eah">Education, Arts and Humanities</option><option value="spc">Society, Politics and Culture</option><option value="fnd">Foundations and Everyday Knowledge</option><option value="eas">Engineering, Agriculture and Applied Sciences</option><option value="agr">Agriculture and Crop Science</option><option value="vet">Veterinary Science</option><option value="env">Environmental Science</option><option value="cms">Communication and Media Studies</option><option value="eco">Economics</option><option value="pol">Political Science</option><option value="soc">Sociology</option><option value="psy">Psychology</option><option value="lin">Linguistics</option><option value="law">Law</option><option value="geo">Geography and Geospatial Sciences</option><option value="his">History</option><option value="phi">Philosophy</option><option value="acc">Accounting and Auditing</option><option value="arc">Architecture and Design</option><option value="cve">Civil Engineering</option><option value="csc">Computer Science</option><option value="nur">Nursing and Midwifery</option><option value="inr">International Relations</option><option value="lis">Library and Information Science</option></select>' +
       '<input type="text" id="b-q" placeholder="search term" />' +
@@ -711,6 +711,7 @@ function batchSectionHtml() {
       '<label style="font-size:13px"><input type="checkbox" id="b-selall" /> Select all shown</label>' +
       '<button class="primary" id="b-sel-approve">Approve selected</button>' +
       '<button class="danger" id="b-sel-reject">Reject selected (keep current)</button>' +
+      '<span id="b-selcount" style="font-size:12px;font-weight:600;color:#0B1D45"></span>' +
       '<span id="b-count" style="font-size:12px;color:#6b6b72"></span>' +
     '</div>' +
     '<div id="b-list"></div>' +
@@ -906,8 +907,11 @@ function shownItems() {
   });
 }
 
+function bSelCount() { var n = Object.keys(B.sel || {}).length; var el = bel("b-selcount"); if (el) el.textContent = n ? n + " ticked" : ""; }
+
 function renderBatchList() {
   var items = shownItems();
+  setTimeout(bSelCount, 0);
   bel("b-count").textContent = items.length + " shown";
   var box = bel("b-list");
   if (!items.length) { box.innerHTML = '<p style="font-size:13px;color:#6b6b72;margin:0">Nothing here.</p>'; return; }
@@ -944,7 +948,7 @@ function renderBatchList() {
     return html;
   }).join("") + (items.length > B.shown ? '<button id="b-more">Show more (' + (items.length - B.shown) + ' left)</button>' : '');
   box.querySelectorAll("button[data-ba]").forEach(function (b) { b.onclick = function () { batchAct(b); }; });
-  box.querySelectorAll(".b-pick").forEach(function (c) { c.onchange = function () { var id = c.getAttribute("data-id"); if (c.checked) B.sel[id] = 1; else delete B.sel[id]; }; });
+  box.querySelectorAll(".b-pick").forEach(function (c) { c.onchange = function () { var id = c.getAttribute("data-id"); if (c.checked) B.sel[id] = 1; else delete B.sel[id]; bSelCount(); }; });
   var more = bel("b-more");
   if (more) more.onclick = function () { B.shown += 40; renderBatchList(); };
 }

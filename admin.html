@@ -708,6 +708,9 @@ function batchSectionHtml() {
       '<select id="b-coll"><option value="all">All collections</option><option value="stem">STEM</option><option value="bal">Business, Administration and Law</option><option value="hw">Health and Welfare</option><option value="eah">Education, Arts and Humanities</option><option value="spc">Society, Politics and Culture</option><option value="fnd">Foundations and Everyday Knowledge</option><option value="eas">Engineering, Agriculture and Applied Sciences</option><option value="agr">Agriculture and Crop Science</option><option value="vet">Veterinary Science</option><option value="env">Environmental Science</option><option value="cms">Communication and Media Studies</option><option value="eco">Economics</option><option value="pol">Political Science</option><option value="soc">Sociology</option><option value="psy">Psychology</option><option value="lin">Linguistics</option><option value="law">Law</option><option value="geo">Geography and Geospatial Sciences</option><option value="his">History</option><option value="phi">Philosophy</option><option value="acc">Accounting and Auditing</option><option value="arc">Architecture and Design</option><option value="cve">Civil Engineering</option><option value="csc">Computer Science</option><option value="nur">Nursing and Midwifery</option><option value="inr">International Relations</option><option value="lis">Library and Information Science</option></select>' +
       '<input type="text" id="b-q" placeholder="search term" />' +
       '<button id="b-approve-all">Approve all shown “to review”</button>' +
+      '<label style="font-size:13px"><input type="checkbox" id="b-selall" /> Select all shown</label>' +
+      '<button class="primary" id="b-sel-approve">Approve selected</button>' +
+      '<button class="danger" id="b-sel-reject">Reject selected (keep current)</button>' +
       '<span id="b-count" style="font-size:12px;color:#6b6b72"></span>' +
     '</div>' +
     '<div id="b-list"></div>' +
@@ -726,6 +729,13 @@ function wireBatch() {
   bel("b-coll").onchange = function () { B.shown = 40; renderBatchList(); };
   bel("b-q").oninput = function () { B.shown = 40; renderBatchList(); };
   bel("b-approve-all").onclick = approveAllShown;
+  bel("b-selall").onchange = function () {
+    var on = this.checked; B.sel = {};
+    if (on) shownItems().forEach(function (it) { var st = bStatus(it); if (st === "done" || st === "approved" || st === "rejected") B.sel[it.id] = 1; });
+    renderBatchList();
+  };
+  bel("b-sel-approve").onclick = function () { setSelected("approved"); };
+  bel("b-sel-reject").onclick = function () { setSelected("rejected"); };
   bel("b-exp-stem").onclick = function () { exportColl("stem"); };
   bel("b-exp-bal").onclick = function () { exportColl("bal"); };
   bel("b-exp-hw").onclick = function () { exportColl("hw"); };
@@ -907,7 +917,9 @@ function renderBatchList() {
       '<span class="tag ' + (st === "approved" ? "new" : st === "failed" || st === "not_found" ? "filtered" : "") + '">' + esc(st.replace("_", " ").replace("done", "to review")) + '</span>' +
       (row && row.model ? '<span class="tag">' + esc(row.model) + '</span>' : '') + (row && row.cached ? '<span class="tag">saved result</span>' : '') +
       (bHeld(row) ? '<span class="tag filtered">' + (res.status === "unchecked" ? 'not checked' : 'held by checker') + '</span>' : (res && res.status ? '<span class="tag new">passed every check</span>' : ''));
-    var html = '<div class="fb"><div class="meta"><strong style="font-size:15px;color:#14161C">' + esc(e.term) + '</strong> &nbsp;' + tags + '</div>';
+    B.sel = B.sel || {};
+    var pick = (res && res.definition && st !== "pending") ? '<input type="checkbox" class="b-pick" data-id="' + esc(it.id) + '"' + (B.sel[it.id] ? ' checked' : '') + ' style="margin-right:8px;transform:scale(1.2)" />' : '';
+    var html = '<div class="fb"><div class="meta">' + pick + '<strong style="font-size:15px;color:#14161C">' + esc(e.term) + '</strong> &nbsp;' + tags + '</div>';
     html += '<div style="font-size:13px;margin-bottom:6px"><span style="color:#6b6b72">Current:</span> ' + esc(e.definition) + '</div>';
     if (res && res.definition) {
       html += '<div style="font-size:14px;margin-bottom:6px;padding:8px;background:#f1f6f2;border-radius:4px"><strong>WiseDefine:</strong> ' + esc(res.definition) + '</div>' +
@@ -932,6 +944,7 @@ function renderBatchList() {
     return html;
   }).join("") + (items.length > B.shown ? '<button id="b-more">Show more (' + (items.length - B.shown) + ' left)</button>' : '');
   box.querySelectorAll("button[data-ba]").forEach(function (b) { b.onclick = function () { batchAct(b); }; });
+  box.querySelectorAll(".b-pick").forEach(function (c) { c.onchange = function () { var id = c.getAttribute("data-id"); if (c.checked) B.sel[id] = 1; else delete B.sel[id]; }; });
   var more = bel("b-more");
   if (more) more.onclick = function () { B.shown += 40; renderBatchList(); };
 }
@@ -959,6 +972,24 @@ async function batchAct(b) {
       await saveOutcome(it, out);
     }
   }
+  renderBatch();
+}
+
+async function setSelected(status) {
+  B.sel = B.sel || {};
+  var ids = Object.keys(B.sel).filter(function (id) { return B.rows[id] && B.rows[id].result; });
+  if (!ids.length) { alert("Tick at least one term first."); return; }
+  var held = ids.filter(function (id) { return bHeld(B.rows[id]); }).length;
+  var q = (status === "approved" ? "Approve " : "Reject (keep the current definition for) ") + ids.length + " terms?";
+  if (status === "approved" && held) q += "\n\n" + held + " of them were held by the checker. Approve only if you have read them.";
+  if (!confirm(q)) return;
+  for (var i = 0; i < ids.length; i += 200) {
+    var part = ids.slice(i, i + 200);
+    var r = await sb.from("batch_definitions").update({ status: status, updated_at: new Date().toISOString() }).in("item_id", part);
+    if (r.error) { alert("Couldn't save: " + r.error.message); break; }
+    part.forEach(function (id) { B.rows[id].status = status; });
+  }
+  B.sel = {}; bel("b-selall").checked = false;
   renderBatch();
 }
 

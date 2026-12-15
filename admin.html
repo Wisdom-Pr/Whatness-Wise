@@ -87,7 +87,7 @@ async function start() {
     return;
   }
   renderShell();
-  loadStats(); loadRequests(); loadAccounts(); loadDefs(); loadSwitch(); loadFeedback(); loadWords(); loadBlocked(); loadBatch(); loadLicenses();
+  loadStats(); loadRequests(); loadAccounts(); loadReview(); loadDefs(); loadSwitch(); loadFeedback(); loadWords(); loadBlocked(); loadBatch(); loadLicenses();
 }
 
 function renderShell() {
@@ -104,6 +104,7 @@ function renderShell() {
     licSectionHtml() +
     '<h2>Flexible payment requests</h2><div class="panel"><div class="row" style="margin-bottom:8px"><select id="pr-filter"><option value="open">Open (new + contacted)</option><option value="granted">Granted</option><option value="declined">Declined</option><option value="all">All</option></select></div><div id="pr-list">Loading…</div></div>' +
     '<h2>Accounts</h2><div class="panel"><div class="row" style="margin-bottom:8px"><input type="text" id="acc-q" placeholder="search email" /><span id="acc-count" style="font-size:12px;color:#6b6b72"></span></div><div style="overflow-x:auto"><table id="acc"></table></div></div>' +
+    '<h2>Held for review</h2><div class="panel"><p style="font-size:13px;margin-top:0">Definitions the reviewer held back. Correct the wording if needed, check the term, then Approve. Approved definitions always win, even after filter updates.</p><div class="row" style="margin-bottom:8px"><button id="rv-refresh">Refresh</button><span id="rv-count" style="font-size:12px;color:#6b6b72"></span></div><div id="review">Loading…</div></div>' +
     '<h2>Saved definitions</h2><div class="panel"><div class="row" style="margin-bottom:8px"><input type="text" id="def-q" placeholder="search text" /><span id="def-count" style="font-size:12px;color:#6b6b72"></span></div><div id="defs">Loading…</div></div>' +
     batchSectionHtml() +
     '<h2>Feedback</h2>' +
@@ -120,7 +121,7 @@ function renderShell() {
 
   document.getElementById("f-status").onchange = function () { state.statusFilter = this.value; loadFeedback(); };
   document.getElementById("f-type").onchange = function () { state.typeFilter = this.value; loadFeedback(); };
-  document.getElementById("f-refresh").onclick = function () { loadStats(); loadAccounts(); loadDefs(); loadFeedback(); };
+  document.getElementById("f-refresh").onclick = function () { loadStats(); loadAccounts(); loadReview(); loadDefs(); loadFeedback(); };
   document.getElementById("w-add").onclick = addWord;
   document.getElementById("acc-q").oninput = renderAccounts;
   document.getElementById("g-kind").onchange = function () {
@@ -133,6 +134,7 @@ function renderShell() {
   document.getElementById("g-revoke").onclick = revokePro;
   document.getElementById("pr-filter").onchange = loadRequests;
   document.getElementById("def-q").oninput = renderDefs;
+  document.getElementById("rv-refresh").onclick = loadReview;
   wireBatch();
 }
 
@@ -183,6 +185,65 @@ function renderAccounts() {
       var used = (a.lookup_date === today) ? (a.lookups_today || 0) : 0;
       return '<tr><td>' + esc(a.email) + (a.is_admin ? ' <span class="tag pinned">admin</span>' : '') + '</td><td>' + esc(plan) + '</td><td>' + esc(fmtDate(a.created_at)) + '</td><td>' + esc(fmt(a.last_sign_in_at || "")) + '</td><td>' + used + '</td></tr>';
     }).join("");
+}
+
+// ===== Held for review: approve held definitions =====
+var REVIEW_TEST_NAMES = {
+  truth: "a claim is not true in all cases", units: "units do not match",
+  neighbour: "could also describe a related concept", cut: "not true when shortened",
+  plain_word: "uses a word a learner would need to look up", consistency: "breakdown and definition disagree",
+  changes: "changes listed but not made", circularity: "defines the term with itself",
+  length: "too long", flagged: "the flagged problem is not fixed"
+};
+var reviewRows = [];
+function guessTerm(a) {
+  if (a && a.term) return a.term;
+  var d = String((a && a.definition) || "");
+  var m = d.match(/^(?:an?\s+|the\s+)?(.+?)\s+is\s/i);
+  return m ? m[1] : "";
+}
+async function loadReview() {
+  var r = await sb.rpc("admin_review_queue");
+  var box = document.getElementById("review");
+  if (r.error) { box.textContent = "Couldn't load the review list: " + r.error.message; return; }
+  reviewRows = r.data || []; renderReview();
+}
+function renderReview() {
+  var box = document.getElementById("review");
+  document.getElementById("rv-count").textContent = reviewRows.length + " held";
+  if (!reviewRows.length) { box.innerHTML = '<p style="font-size:13px;color:#6b6b72;margin:0">Nothing held for review.</p>'; return; }
+  box.innerHTML = reviewRows.map(function (row, i) {
+    var a = row.answer || {};
+    var rv = a.review || {};
+    var failed = (rv.failed || []).map(function (t) { return REVIEW_TEST_NAMES[t] || t; }).join("; ");
+    var notes = (rv.fix_instructions || []).map(function (f) { return '<li>' + esc(f) + '</li>'; }).join("");
+    var fields = [["Category", a.category], [a.core_label || "Mechanism", a.mechanism], ["Identity", a.identity], ["Flagged", a.problem]]
+      .filter(function (f) { return f[1]; })
+      .map(function (f) { return '<div><strong>' + esc(f[0]) + ':</strong> ' + esc(f[1]) + '</div>'; }).join("");
+    return '<div class="fb" style="padding:12px">' +
+      '<div class="meta">' + esc(fmt(row.created_at)) + ' · ' + esc(row.model || "") + '</div>' +
+      (failed ? '<div style="font-size:13px;color:#8a6d1a;margin-bottom:4px"><strong>Failed:</strong> ' + esc(failed) + '</div>' : '') +
+      (notes ? '<ul style="font-size:12px;color:#6b5a1e;margin:0 0 8px 18px;padding:0">' + notes + '</ul>' : '') +
+      '<div style="font-size:12px;color:#444;margin-bottom:8px;line-height:1.45">' + fields + '</div>' +
+      '<div class="row" style="margin-bottom:6px"><label style="font-size:12px">Term&nbsp;</label><input type="text" id="rv-term-' + i + '" value="' + esc(guessTerm(a)) + '" style="min-width:220px" /></div>' +
+      '<textarea id="rv-def-' + i + '" rows="3" style="width:100%;font-family:Georgia,serif;font-size:15px;padding:8px;border:1px solid var(--line);border-radius:4px">' + esc(a.definition || "") + '</textarea>' +
+      '<div class="row" style="margin-top:6px"><button class="primary" data-rv="' + i + '">Approve</button><span class="msgline" id="rv-msg-' + i + '"></span></div>' +
+    '</div>';
+  }).join("");
+  box.querySelectorAll("button[data-rv]").forEach(function (b) {
+    b.onclick = async function () {
+      var i = Number(b.dataset.rv), row = reviewRows[i];
+      var term = document.getElementById("rv-term-" + i).value.trim();
+      var def = document.getElementById("rv-def-" + i).value.trim();
+      var msg = document.getElementById("rv-msg-" + i);
+      if (!term || !def) { msg.textContent = "Fill in both the term and the definition."; return; }
+      b.disabled = true; msg.textContent = "Saving…";
+      var r = await sb.rpc("admin_approve_definition", { p_key: row.key, p_term: term, p_definition: def });
+      if (r.error) { msg.textContent = "Couldn't approve: " + r.error.message; b.disabled = false; return; }
+      msg.textContent = "Approved.";
+      setTimeout(function () { loadReview(); loadDefs(); }, 600);
+    };
+  });
 }
 
 async function loadDefs() {

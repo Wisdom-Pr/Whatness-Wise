@@ -87,6 +87,11 @@ async function start() {
     return;
   }
   renderShell();
+  (function () {
+    var all = document.getElementById("rv-all"), bulk = document.getElementById("rv-bulk");
+    if (all) all.onchange = function () { document.querySelectorAll(".rv-pick").forEach(function (c) { c.checked = all.checked; }); };
+    if (bulk) bulk.onclick = approveSelected;
+  })();
   loadStats(); loadRequests(); loadAccounts(); loadReview(); loadApproved(); loadDefs(); loadSwitch(); loadFeedback(); loadWords(); loadBlocked(); loadBatch(); loadLicenses();
 }
 
@@ -110,7 +115,7 @@ function renderShell() {
       '<label style="font-size:12px">Seconds between words <input type="text" id="wl-delay" value="3" style="width:40px" /></label>' +
       '<span class="msgline" id="wl-line"></span></div>' +
       '<div id="wl-list" style="margin-top:8px;font-size:13px"></div></div>' +
-    '<h2>Held for review</h2><div class="panel"><p style="font-size:13px;margin-top:0">Definitions the reviewer held back. Correct the wording if needed, check the term, then Approve. Approved definitions always win, even after filter updates.</p><div class="row" style="margin-bottom:8px"><button id="rv-refresh">Refresh</button><span id="rv-count" style="font-size:12px;color:#6b6b72"></span></div><div id="review">Loading…</div></div>' +
+    '<h2>Held for review</h2><div class="panel"><p style="font-size:13px;margin-top:0">Definitions the reviewer held back. Correct the wording if needed, check the term, then Approve. Approved definitions always win, even after filter updates.</p><div class="row" style="margin-bottom:8px"><button id="rv-refresh">Refresh</button><label style="font-size:13px"><input type="checkbox" id="rv-all" /> Select all</label><button class="primary" id="rv-bulk">Approve selected</button><span id="rv-count" style="font-size:12px;color:#6b6b72"></span><span class="msgline" id="rv-bulk-msg"></span></div><div id="review">Loading…</div></div>' +
     '<h2>Approved definitions</h2><div class="panel"><p style="font-size:13px;margin-top:0">Definitions you approved. These always win. Open one to edit the definition and its breakdown, or remove the approval so the filter defines the term again.</p><div class="row" style="margin-bottom:8px"><input type="text" id="ap-q" placeholder="search term" /><span id="ap-count" style="font-size:12px;color:#6b6b72"></span></div><div id="approved">Loading…</div></div>' +
     '<h2>Saved definitions</h2><div class="panel"><div class="row" style="margin-bottom:8px"><input type="text" id="def-q" placeholder="search text" /><span id="def-count" style="font-size:12px;color:#6b6b72"></span></div><div id="defs">Loading…</div></div>' +
     batchSectionHtml() +
@@ -288,6 +293,26 @@ async function loadReview() {
   if (r.error) { box.textContent = "Couldn't load the review list: " + r.error.message; return; }
   reviewRows = r.data || []; renderReview();
 }
+// Approve every selected held definition with the term and wording shown in its boxes.
+async function approveSelected() {
+  var picks = Array.prototype.slice.call(document.querySelectorAll(".rv-pick:checked"));
+  var msg = document.getElementById("rv-bulk-msg");
+  if (!picks.length) { msg.textContent = "Select at least one definition."; return; }
+  if (!confirm("Approve " + picks.length + " definition(s) with the wording shown? Approved definitions are shown to everyone.")) return;
+  var done = 0, failed = 0, lastError = "";
+  for (var k = 0; k < picks.length; k++) {
+    var i = Number(picks[k].dataset.i), row = reviewRows[i];
+    var term = document.getElementById("rv-term-" + i).value.trim();
+    var def = document.getElementById("rv-def-" + i).value.trim();
+    if (!term || !def) { failed++; lastError = "a term or definition box is empty"; continue; }
+    msg.textContent = "Approving " + (k + 1) + " of " + picks.length + "…";
+    var r = await sb.rpc("admin_approve_definition", { p_key: row.key, p_term: term, p_definition: def });
+    if (r.error) { failed++; lastError = r.error.message; } else done++;
+  }
+  msg.textContent = done + " approved" + (failed ? ", " + failed + " not approved (" + lastError + ")" : "") + ".";
+  setTimeout(function () { loadReview(); loadApproved(); loadDefs(); }, 800);
+}
+
 function renderReview() {
   var box = document.getElementById("review");
   document.getElementById("rv-count").textContent = reviewRows.length + " held";
@@ -307,7 +332,7 @@ function renderReview() {
       '<div style="font-size:12px;color:#444;margin-bottom:8px;line-height:1.45">' + fields + '</div>' +
       '<div class="row" style="margin-bottom:6px"><label style="font-size:12px">Term&nbsp;</label><input type="text" id="rv-term-' + i + '" value="' + esc(guessTerm(a)) + '" style="min-width:220px" /></div>' +
       '<textarea id="rv-def-' + i + '" rows="3" style="width:100%;font-family:Georgia,serif;font-size:15px;padding:8px;border:1px solid var(--line);border-radius:4px">' + esc(a.definition || "") + '</textarea>' +
-      '<div class="row" style="margin-top:6px"><button class="primary" data-rv="' + i + '">Approve</button><span class="msgline" id="rv-msg-' + i + '"></span></div>' +
+      '<div class="row" style="margin-top:6px"><label style="font-size:13px"><input type="checkbox" class="rv-pick" data-i="' + i + '" /> Select</label><button class="primary" data-rv="' + i + '">Approve</button><span class="msgline" id="rv-msg-' + i + '"></span></div>' +
     '</div>';
   }).join("");
   box.querySelectorAll("button[data-rv]").forEach(function (b) {

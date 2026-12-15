@@ -119,6 +119,7 @@ function renderShell() {
     '<h2>Approved definitions</h2><div class="panel"><p style="font-size:13px;margin-top:0">Definitions you approved. These always win. Open one to edit the definition and its breakdown, or remove the approval so the filter defines the term again.</p><div class="row" style="margin-bottom:8px"><input type="text" id="ap-q" placeholder="search term" /><span id="ap-count" style="font-size:12px;color:#6b6b72"></span></div><div id="approved">Loading…</div></div>' +
     '<h2>Saved definitions</h2><div class="panel"><div class="row" style="margin-bottom:8px"><input type="text" id="def-q" placeholder="search text" /><span id="def-count" style="font-size:12px;color:#6b6b72"></span></div><div id="defs">Loading…</div></div>' +
     batchSectionHtml() +
+    libCheckHtml() +
     '<h2>Feedback</h2>' +
     '<div class="panel" style="margin-bottom:12px"><div class="switch"><strong>Feedback button on the site:</strong> <span id="sw-state">…</span> <button id="sw-btn" class="dark">…</button></div><div class="msgline" id="sw-msg"></div></div>' +
     '<div class="row" style="margin-bottom:10px">' +
@@ -151,6 +152,7 @@ function renderShell() {
   document.getElementById("wl-stop").onclick = function () { WL.stop = true; };
   document.getElementById("ap-q").oninput = renderApproved;
   wireBatch();
+  bel("lc-run").onclick = runLibCheck;
 }
 
 async function loadStats() {
@@ -751,6 +753,75 @@ function wireBatch() {
   bel("b-exp-nur").onclick = function () { exportColl("nur"); };
   bel("b-exp-inr").onclick = function () { exportColl("inr"); };
   bel("b-exp-lis").onclick = function () { exportColl("lis"); };
+}
+
+// ---- Library check: scans every published collection for faults a pattern can catch ----
+function libCheckHtml() {
+  return '<h2>Check library</h2><div class="panel"><p style="font-size:13px;margin-top:0">Scans every published definition for faults a machine can catch: missing or badly formatted fields, dashes, over-long definitions, a word with several meanings but no "which meaning?" page, and labels that may contradict the definition. Run it after each batch you publish. It cannot judge whether the science is right, so still read new definitions.</p>' +
+    '<div class="row" style="margin-bottom:8px"><button class="primary" id="lc-run">Check library</button><span class="msgline" id="lc-msg"></span></div><div id="lc-out"></div></div>';
+}
+var LC_OK_KEY = "wd-libcheck-ok";
+// Read and confirmed fine on 15 Dec 2026: the category names a procedure and the definition describes it correctly.
+var LC_REVIEWED = {"appeal":1,"surgery":1,"physical-examination":1,"medical-imaging":1,"medical-screening":1,"organ-transplantation":1,"blood-transfusion":1,"intravenous-therapy":1,"interview-research":1,"perspective-visual-arts":1,"imagery":1,"flashback":1,"psychoanalytic-criticism":1,"phenomenology":1,"printmaking":1,"paraphrase":1,"ethnomethodology":1,"clinical-interview":1,"psychodynamic-therapy":1,"double-blind-study":1,"deposition":1,"examination-in-chief":1,"extradition":1,"typology-archaeology":1,"fuzzy-logic":1};
+function lcOk() { try { return JSON.parse(localStorage.getItem(LC_OK_KEY) || "{}"); } catch (e) { return {}; } }
+function lcSetOk(k) { var o = lcOk(); o[k] = 1; try { localStorage.setItem(LC_OK_KEY, JSON.stringify(o)); } catch (e) {} }
+function lcSlug(t) { return t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""); }
+async function runLibCheck() {
+  var msg = bel("lc-msg"), out = bel("lc-out"), btn = bel("lc-run");
+  btn.disabled = true; out.innerHTML = ""; msg.textContent = "Loading collections…";
+  var all = [], ids = {}, names = {}, found = [];
+  function flag(level, e, coll, text) { found.push({ level: level, e: e, coll: coll, text: text }); }
+  for (var i = 0; i < BCOLLS.length; i++) {
+    var c = BCOLLS[i], d = null;
+    for (var j = 0; j < c.files.length && !d; j++) { try { d = await fetchLibFile(c.files[j]); } catch (x) {} }
+    if (!d || !d.entries) continue;
+    d.entries.forEach(function (e) { if (e && e.definition) all.push({ e: e, coll: c.key }); });
+  }
+  msg.textContent = "Checking " + all.length + " definitions…";
+  all.forEach(function (r) {
+    var e = r.e, f = e.fields || {}, D = String(e.definition), coll = r.coll;
+    if (ids[e.id]) flag("fix", e, coll, "Same id also in " + ids[e.id]); else ids[e.id] = coll;
+    var base = String(e.term).replace(/\s*\(.*?\)/g, "").trim().toLowerCase();
+    (names[base] = names[base] || []).push(e);
+    ["category", "identity", "mechanism", "problem"].forEach(function (k) { if (!String(f[k] || "").trim()) flag("fix", e, coll, "Missing " + k); });
+    ["category", "identity", "mechanism"].forEach(function (k) {
+      var v = String(f[k] || ""); if (!v) return;
+      if (/^[a-z]/.test(v)) flag("fix", e, coll, k + " starts with a small letter");
+      if (/\.$/.test(v)) flag("fix", e, coll, k + " ends with a full stop");
+    });
+    if (f.problem && !/[.?!]["')]?$/.test(String(f.problem).trim())) flag("fix", e, coll, "Resolved row has no full stop");
+    if (!/[.?!]["')]?$/.test(D.trim())) flag("fix", e, coll, "Definition has no full stop");
+    var txt = [D, f.category, f.identity, f.mechanism, f.problem].join(" ");
+    if (/—/.test(txt)) flag("fix", e, coll, "Contains a long dash");
+    var w = D.split(/\s+/).length; if (w > 45) flag("fix", e, coll, "Definition is " + w + " words (limit 45)");
+    if (!e.domain) flag("fix", e, coll, "No domain");
+    if (/(produced|caused) (only )?by external load/i.test(txt)) flag("look", e, coll, "Says loads are the only cause; prestress and temperature also cause it");
+    if (/\b(method|technique|procedure|approach)\b/i.test(f.category || "") && !/\b(method|technique|procedure|approach|process|way|steps?)\b/i.test(D))
+      flag("look", e, coll, "Category says \"" + f.category + "\" but the definition doesn't describe a method");
+    if (/\b(result|effect|response)\b/i.test(f.category || "") && /\b(is|are) (a|an|the) (method|technique|procedure)\b/i.test(D))
+      flag("look", e, coll, "Category says a result, definition says a method");
+  });
+  var multi = Object.keys(names).filter(function (k) { return names[k].length > 1; });
+  msg.textContent = "Checking " + multi.length + " words with several meanings…";
+  for (var m = 0; m < multi.length; m++) {
+    var k = multi[m], ok = false;
+    try { var h = await fetch("terms/" + lcSlug(k) + ".html", { method: "HEAD", cache: "no-store" }); ok = h.ok; } catch (x) {}
+    if (!ok) flag("fix", names[k][0], "", "\"" + k + "\" has " + names[k].length + " meanings (" + names[k].map(function (e) { return e.term; }).join(", ") + ") but no which-meaning page");
+  }
+  var okd = lcOk(), hidden = 0;
+  var rows = found.filter(function (x) { var key = x.e.id + "|" + x.text; if (x.level === "look" && (okd[key] || (LC_REVIEWED[x.e.id] && /doesn't describe a method/.test(x.text)))) { hidden++; return false; } return true; });
+  var nf = rows.filter(function (x) { return x.level === "fix"; }).length, nl = rows.length - nf;
+  msg.textContent = all.length + " definitions checked: " + nf + " to fix, " + nl + " to look at" + (hidden ? " (" + hidden + " you marked fine are hidden)" : "") + ".";
+  if (!rows.length) { out.innerHTML = '<p style="font-size:14px;color:#1a6b3a"><strong>No faults found.</strong></p>'; btn.disabled = false; return; }
+  rows.sort(function (a, b) { return (a.level === "fix" ? 0 : 1) - (b.level === "fix" ? 0 : 1); });
+  out.innerHTML = '<div style="overflow-x:auto"><table><tr><th></th><th>Term</th><th>Collection</th><th>What the check found</th><th></th></tr>' +
+    rows.map(function (x, n) {
+      return '<tr><td style="font-size:12px;font-weight:600;color:' + (x.level === "fix" ? "#a3262a" : "#8a6d00") + '">' + (x.level === "fix" ? "Fix" : "Look") + '</td>' +
+        '<td><a href="' + esc(x.e.page || ("terms/" + x.e.id + ".html")) + '" target="_blank" rel="noopener">' + esc(x.e.term) + '</a></td><td>' + esc(x.coll) + '</td><td style="font-size:13px">' + esc(x.text) + '</td>' +
+        '<td>' + (x.level === "look" ? '<button class="lc-ok" data-k="' + esc(x.e.id + "|" + x.text) + '">Looks fine</button>' : "") + '</td></tr>';
+    }).join("") + '</table></div>';
+  out.querySelectorAll(".lc-ok").forEach(function (b) { b.onclick = function () { lcSetOk(b.getAttribute("data-k")); b.closest("tr").remove(); }; });
+  btn.disabled = false;
 }
 
 async function fetchLibFile(url) {

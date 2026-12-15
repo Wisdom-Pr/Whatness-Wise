@@ -104,6 +104,12 @@ function renderShell() {
     licSectionHtml() +
     '<h2>Flexible payment requests</h2><div class="panel"><div class="row" style="margin-bottom:8px"><select id="pr-filter"><option value="open">Open (new + contacted)</option><option value="granted">Granted</option><option value="declined">Declined</option><option value="all">All</option></select></div><div id="pr-list">Loading…</div></div>' +
     '<h2>Accounts</h2><div class="panel"><div class="row" style="margin-bottom:8px"><input type="text" id="acc-q" placeholder="search email" /><span id="acc-count" style="font-size:12px;color:#6b6b72"></span></div><div style="overflow-x:auto"><table id="acc"></table></div></div>' +
+    '<h2>Prepare a word list</h2><div class="panel"><p style="font-size:13px;margin-top:0">Paste the words a class or training will use, one per line. Each goes through exactly the same path as a student\'s search and is saved, so it appears instantly for everyone later. Held words go to Held for review below. Keep this page open while it runs; words already saved are skipped quickly, so you can press Start again any time.</p>' +
+      '<textarea id="wl-terms" rows="8" placeholder="photosynthesis&#10;osmosis&#10;learning objective" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:4px;font-size:14px"></textarea>' +
+      '<div class="row" style="margin-top:6px"><button class="primary" id="wl-start">Start</button><button id="wl-stop" disabled>Stop</button>' +
+      '<label style="font-size:12px">Seconds between words <input type="text" id="wl-delay" value="3" style="width:40px" /></label>' +
+      '<span class="msgline" id="wl-line"></span></div>' +
+      '<div id="wl-list" style="margin-top:8px;font-size:13px"></div></div>' +
     '<h2>Held for review</h2><div class="panel"><p style="font-size:13px;margin-top:0">Definitions the reviewer held back. Correct the wording if needed, check the term, then Approve. Approved definitions always win, even after filter updates.</p><div class="row" style="margin-bottom:8px"><button id="rv-refresh">Refresh</button><span id="rv-count" style="font-size:12px;color:#6b6b72"></span></div><div id="review">Loading…</div></div>' +
     '<h2>Approved definitions</h2><div class="panel"><p style="font-size:13px;margin-top:0">Definitions you approved. These always win. Open one to edit the definition and its breakdown, or remove the approval so the filter defines the term again.</p><div class="row" style="margin-bottom:8px"><input type="text" id="ap-q" placeholder="search term" /><span id="ap-count" style="font-size:12px;color:#6b6b72"></span></div><div id="approved">Loading…</div></div>' +
     '<h2>Saved definitions</h2><div class="panel"><div class="row" style="margin-bottom:8px"><input type="text" id="def-q" placeholder="search text" /><span id="def-count" style="font-size:12px;color:#6b6b72"></span></div><div id="defs">Loading…</div></div>' +
@@ -136,6 +142,8 @@ function renderShell() {
   document.getElementById("pr-filter").onchange = loadRequests;
   document.getElementById("def-q").oninput = renderDefs;
   document.getElementById("rv-refresh").onclick = loadReview;
+  document.getElementById("wl-start").onclick = wordListStart;
+  document.getElementById("wl-stop").onclick = function () { WL.stop = true; };
   document.getElementById("ap-q").oninput = renderApproved;
   wireBatch();
 }
@@ -187,6 +195,75 @@ function renderAccounts() {
       var used = (a.lookup_date === today) ? (a.lookups_today || 0) : 0;
       return '<tr><td>' + esc(a.email) + (a.is_admin ? ' <span class="tag pinned">admin</span>' : '') + '</td><td>' + esc(plan) + '</td><td>' + esc(fmtDate(a.created_at)) + '</td><td>' + esc(fmt(a.last_sign_in_at || "")) + '</td><td>' + used + '</td></tr>';
     }).join("");
+}
+
+// ===== Prepare a word list: pre-define terms through the student lookup path =====
+var WL = { running: false, stop: false };
+function wlLabel(kind) {
+  return {
+    verified: '<span style="color:#3C6E4F">✓ verified</span>',
+    under_review: '<span style="color:#8a6d1a">held for review</span>',
+    approved: '<span style="color:#3C6E4F">✓ your approved definition</span>',
+    saved: '<span style="color:#6b6b72">already saved</span>',
+    not_found: '<span style="color:#A6363C">not recognised</span>'
+  }[kind] || kind;
+}
+async function wordListOne(term) {
+  try {
+    var s = await sb.auth.getSession();
+    var tok = s.data && s.data.session && s.data.session.access_token;
+    if (!tok) return { kind: "auth" };
+    var resp = await fetch(SUPABASE_URL + "/functions/v1/filter-definition", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok },
+      body: JSON.stringify({ mode: "lookup", term: term })
+    });
+    var text = await resp.text(), data = null;
+    try { data = JSON.parse(text); } catch (e) {}
+    if (resp.status === 401) return { kind: "auth" };
+    if (resp.status === 429 && data && data.error === "limit_reached") return { kind: "limit" };
+    if (!resp.ok || !data) return { kind: "failed", error: "HTTP " + resp.status };
+    var raw = (((data.candidates || [])[0] || {}).content || {}).parts;
+    raw = (raw || []).map(function (p) { return p.text || ""; }).join("");
+    var parsed = {}; try { parsed = JSON.parse(raw); } catch (e) {}
+    if (parsed.error === "not_found") return { kind: "not_found" };
+    if (data.approved) return { kind: "approved", def: parsed.definition };
+    var status = parsed.status || data.status || "";
+    if (data.cached && status !== "under_review") return { kind: "saved", def: parsed.definition };
+    return { kind: status === "under_review" ? "under_review" : "verified", def: parsed.definition, model: data.model_used };
+  } catch (e) { return { kind: "failed", error: String((e && e.message) || e) }; }
+}
+async function wordListStart() {
+  if (WL.running) return;
+  var seen = {}, terms = (document.getElementById("wl-terms").value || "").split(/\n+/)
+    .map(function (t) { return t.trim(); })
+    .filter(function (t) { var k = t.toLowerCase(); if (!t || seen[k]) return false; seen[k] = 1; return true; });
+  if (!terms.length) { document.getElementById("wl-line").textContent = "Paste at least one word."; return; }
+  var delay = Math.max(0, Number(document.getElementById("wl-delay").value) || 0) * 1000;
+  var list = document.getElementById("wl-list"), line = document.getElementById("wl-line");
+  WL.running = true; WL.stop = false;
+  document.getElementById("wl-start").disabled = true; document.getElementById("wl-stop").disabled = false;
+  list.innerHTML = terms.map(function (t, i) { return '<div id="wl-r' + i + '" style="padding:3px 0;border-bottom:1px solid var(--line)"><strong>' + esc(t) + '</strong> · <span style="color:#6b6b72">waiting</span></div>'; }).join("");
+  var counts = {};
+  for (var i = 0; i < terms.length; i++) {
+    if (WL.stop) { line.textContent = "Stopped. Press Start to carry on; finished words are skipped quickly."; break; }
+    line.textContent = "Working on " + (i + 1) + " of " + terms.length + ": " + terms[i] + "…";
+    var row = document.getElementById("wl-r" + i);
+    row.innerHTML = '<strong>' + esc(terms[i]) + '</strong> · <span style="color:#6b6b72">defining…</span>';
+    var r = await wordListOne(terms[i]);
+    if (r.kind === "auth") { line.textContent = "Your sign-in expired. Sign in again, then press Start."; break; }
+    if (r.kind === "limit") { line.textContent = "This admin account reached its daily lookup limit. Give it Pro (Grant or extend Pro above), then press Start again."; break; }
+    counts[r.kind] = (counts[r.kind] || 0) + 1;
+    row.innerHTML = '<strong>' + esc(terms[i]) + '</strong> · ' + (r.kind === "failed" ? '<span style="color:#A6363C">failed (' + esc(r.error) + '), press Start later to retry</span>' : wlLabel(r.kind)) +
+      (r.def ? '<div style="color:#444;margin:2px 0 2px 12px">' + esc(r.def) + '</div>' : '');
+    if (i < terms.length - 1 && r.kind !== "saved" && r.kind !== "approved" && delay) await new Promise(function (ok) { setTimeout(ok, delay); });
+    if (i === terms.length - 1) {
+      line.textContent = "Done. " + Object.keys(counts).map(function (k) { return counts[k] + " " + k.replace("_", " "); }).join(", ") + ".";
+    }
+  }
+  WL.running = false;
+  document.getElementById("wl-start").disabled = false; document.getElementById("wl-stop").disabled = true;
+  loadReview();
 }
 
 // ===== Held for review: approve held definitions =====

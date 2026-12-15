@@ -660,156 +660,146 @@ const PINE = "#3C6E4F";
 const RULE = "#DDD6C4";
 
 const SEED_ENTRIES = [
-  {
-    id: "first-order-effect",
-    term: "First-order effect",
-    domain: "Structural Engineering",
-    definition:
-      "First-order effect is the internal forces, stresses, and deformations determined by satisfying equilibrium on the undeformed structural geometry under loading.",
-    pair: "second-order-effect",
-    hasPermanentPage: true,
-    fields: {
-      category: "A method of structural analysis",
-      identity: "Internal forces, stresses, and deformations of a member",
-      mechanism: "Determined by satisfying equilibrium on the undeformed geometry",
-      problem: "None — the discriminating word is \"undeformed\"",
-    },
-  },
-  {
-    id: "second-order-effect",
-    term: "Second-order effect",
-    domain: "Structural Engineering",
-    definition:
-      "Second-order effect is the internal forces, stresses, and deformations determined by satisfying equilibrium on the deformed structural geometry under loading.",
-    pair: "first-order-effect",
-    hasPermanentPage: true,
-    fields: {
-      category: "A method of structural analysis",
-      identity: "Internal forces, stresses, and deformations of a member",
-      mechanism: "Determined by satisfying equilibrium on the deformed geometry",
-      problem: "None — the discriminating word is \"deformed\"",
-    },
-  },
-  {
-    id: "bending-moment",
-    term: "Bending moment",
-    domain: "Structural Engineering",
-    definition:
-      "Bending moment is the internal turning effect produced by external loading that bends a structural member.",
-    pair: "torsional-moment",
-    hasPermanentPage: true,
-    fields: {
-      category: "An internal moment",
-      identity: "A turning effect produced by external loading",
-      mechanism: "Bends the member about an axis across its length",
-      problem: "Resolved — \"bends\" separates it from torsion",
-    },
-  },
-  {
-    id: "torsional-moment",
-    term: "Torsional moment",
-    domain: "Structural Engineering",
-    definition:
-      "Torsional moment is the internal turning effect produced by external loading that twists a structural member.",
-    pair: "bending-moment",
-    hasPermanentPage: true,
-    fields: {
-      category: "An internal moment",
-      identity: "A turning effect produced by external loading",
-      mechanism: "Twists the member about its own length",
-      problem: "Resolved — \"twists\" separates it from bending",
-    },
-  },
-  {
-    id: "democracy",
-    term: "Democracy",
-    domain: "Social Science",
-    definition:
-      "Democracy is a government system in which ultimate power resides with the people, exercised through leaders they elect in free and fair elections.",
-    pair: null,
-    hasPermanentPage: true,
-    fields: {
-      category: "A government system",
-      identity: "Power resides with the people",
-      mechanism: "Exercised through free and fair elections",
-      problem: "\"Belongs to\" was replaced with \"resides with\"; \"elected\" alone was too weak, so \"free and fair\" was added",
-    },
-  },
-  {
-    id: "mathematics",
-    term: "Mathematics",
-    domain: "Social Science / Foundations",
-    definition:
-      "Mathematics is a formal science that studies quantity, structure, space, and change through logical reasoning and proof, and is applied across both natural and social sciences.",
-    pair: null,
-    hasPermanentPage: true,
-    fields: {
-      category: "A formal science",
-      identity: "Studies quantity, structure, space, and change",
-      mechanism: "Through logical reasoning and proof",
-      problem: "Original definition named only its users, not what it is or how it works",
-    },
-  },
-  {
-    id: "force",
-    term: "Force",
-    domain: "Physics / Structural Engineering",
-    definition:
-      "Force is a push or pull one object exerts on another as a whole, changing the object's state of motion or structural form.",
-    pair: null,
-    hasPermanentPage: true,
-    fields: {
-      category: "A push or pull",
-      identity: "Exerted by one object on another, as a whole",
-      mechanism: "Changes the object's state of motion or structural form",
-      problem: "Physics-only phrasing missed static deformation (engineering); \"as a whole\" added to separate it from pressure/stress",
-    },
-  },
-  {
-    id: "speed",
-    term: "Speed",
-    domain: "Physics",
-    definition:
-      "Speed is a scalar quantity that measures how much distance an object covers in a given time.",
-    pair: null,
-    hasPermanentPage: true,
-    fields: {
-      category: "A scalar quantity",
-      identity: "Distance an object covers",
-      mechanism: "Measured against a given time",
-      problem: "\"How fast\" was self-synonym circularity; \"in a given time\" was added since the original dropped the time half of the ratio",
-    },
-  },
-  {
-    id: "constitution",
-    term: "Constitution",
-    domain: "Social Science / Law",
-    definition:
-      "A constitution is a state's foundational law, defining and limiting government power and setting the standard all other laws must meet.",
-    pair: null,
-    hasPermanentPage: true,
-    fields: {
-      category: "A state's foundational law",
-      identity: "Defines and limits government power",
-      mechanism: "Sets the standard all other laws must meet",
-      problem: "Conventional phrasing (\"principles by which a state is governed\") drops the limiting-government function that discriminates it from a charter or legal code; \"all... all\" and \"measure\" were tightened for concision",
-    },
-  },
-  {
-    id: "element",
-    term: "Element",
-    domain: "Chemistry",
-    definition:
-      "An element is a pure substance composed entirely of atoms with the same number of protons, and cannot be broken down into simpler substances by chemical reactions.",
-    pair: null,
-    hasPermanentPage: true,
-    fields: {
-      category: "A pure substance",
-      identity: "Composed entirely of atoms with the same number of protons",
-      mechanism: "Cannot be broken down into simpler substances by chemical reactions",
-      problem: "\"Making it impossible to... through\" tightened to \"and cannot be... by\" for concision; discriminates correctly against compound (which chemical reactions CAN break down)",
-    },
-  },
+{
+  "id": "first-order-effect",
+  "term": "First-order effect",
+  "domain": "Structural Engineering",
+  "definition": "A first-order effect is an internal force, stress or deformation in a structure found by applying equilibrium to its original, undeformed shape, ignoring the extra effects of the structure's own deflection.",
+  "pair": "second-order-effect",
+  "hasPermanentPage": true,
+  "fields": {
+    "category": "Structural response",
+    "identity": "Internal forces, stresses and deformations found on the undeformed geometry",
+    "mechanism": "Equilibrium is written for the structure's original shape, so loads acting through the deflections they cause are left out",
+    "problem": "The usual definition names the analysis method instead of its results, and does not say what is left out: the extra moments from loads acting through the deflected shape."
+  }
+},
+{
+  "id": "second-order-effect",
+  "term": "Second-order effect",
+  "domain": "Structural Engineering",
+  "definition": "A second-order effect is the additional internal force, stress or deformation in a structure caused by loads acting on its deflected shape, as when axial load on a bent column adds moment.",
+  "pair": "first-order-effect",
+  "hasPermanentPage": true,
+  "fields": {
+    "category": "Structural response",
+    "identity": "Extra actions caused by loads acting on the deflected geometry",
+    "mechanism": "Equilibrium is written for the deformed shape, so axial loads acting through sideways deflections create additional moments (the P-delta effect)",
+    "problem": "The usual definition describes second-order analysis as a method; the effect itself is the extra action the deflected shape produces, which first-order analysis misses."
+  }
+},
+{
+  "id": "bending-moment",
+  "term": "Bending moment",
+  "domain": "Structural Engineering",
+  "definition": "A bending moment is the internal turning effect at a section of a member that bends it, equal to the sum of the moments of all the forces acting on one side of that section.",
+  "pair": "torsional-moment",
+  "hasPermanentPage": true,
+  "fields": {
+    "category": "Internal moment",
+    "identity": "Turning effect at a section that bends the member",
+    "mechanism": "Forces on one side of the section, from loads, prestress or support reactions, turn it about an axis across the member",
+    "problem": "The usual definition ties bending moment to external loading, but prestress and restrained temperature change also cause it; it is defined at a section by the forces on one side."
+  }
+},
+{
+  "id": "torsional-moment",
+  "term": "Torsional moment",
+  "domain": "Structural Engineering",
+  "definition": "A torsional moment is the internal turning effect at a section of a member that twists it about its own axis, equal to the sum of the moments about that axis of the forces on one side of the section.",
+  "pair": "bending-moment",
+  "hasPermanentPage": true,
+  "fields": {
+    "category": "Internal moment",
+    "identity": "Turning effect at a section that twists the member",
+    "mechanism": "Forces acting off the member's axis on one side of the section turn it about that axis, setting up shear stresses",
+    "problem": "The usual definition ties torsional moment to external loading; it is defined at a section by the forces on one side, whatever their source."
+  }
+},
+{
+  "id": "democracy",
+  "term": "Democracy",
+  "domain": "Political Science",
+  "definition": "Democracy is a system of government in which ultimate power rests with the people, who exercise it through leaders they choose in free and fair elections.",
+  "pair": null,
+  "hasPermanentPage": true,
+  "fields": {
+    "category": "System of government",
+    "identity": "Power rests with the people",
+    "mechanism": "Exercised through leaders chosen in free and fair elections",
+    "problem": "The usual 'government by the people' does not say how the people hold power; regular free and fair elections are what make it work."
+  }
+},
+{
+  "id": "mathematics",
+  "term": "Mathematics",
+  "domain": "Mathematics",
+  "definition": "Mathematics is the formal science that studies quantity, structure, space and change through logical reasoning and proof, and is applied across the natural and social sciences.",
+  "pair": null,
+  "hasPermanentPage": true,
+  "fields": {
+    "category": "Formal science",
+    "identity": "Studies quantity, structure, space and change",
+    "mechanism": "Results are established by logical reasoning and proof",
+    "problem": "The usual definition names its uses instead of what it studies and how it reaches its results."
+  }
+},
+{
+  "id": "force",
+  "term": "Force",
+  "domain": "Physics and Structural Engineering",
+  "definition": "A force is a push or pull one object exerts on another as a whole, changing the other object's state of motion or its shape.",
+  "pair": null,
+  "hasPermanentPage": true,
+  "fields": {
+    "category": "Physical interaction",
+    "identity": "A push or pull exerted by one object on another, as a whole",
+    "mechanism": "Changes the state of motion or the shape of the object it acts on",
+    "problem": "The usual physics phrasing misses deformation without motion, as in a loaded column; 'as a whole' separates force from pressure and stress, which act per unit area."
+  }
+},
+{
+  "id": "speed",
+  "term": "Speed",
+  "domain": "Physics",
+  "definition": "Speed is a scalar quantity that measures how much distance an object covers in a given time.",
+  "pair": null,
+  "hasPermanentPage": true,
+  "fields": {
+    "category": "Scalar quantity",
+    "identity": "Distance an object covers",
+    "mechanism": "Measured against the time taken",
+    "problem": "The usual 'how fast' defines speed by itself, and drops the time half of the ratio."
+  }
+},
+{
+  "id": "constitution",
+  "term": "Constitution",
+  "domain": "Law",
+  "definition": "A constitution is a state's foundational law, which defines and limits government power and sets the standard all other laws must meet.",
+  "pair": null,
+  "hasPermanentPage": true,
+  "fields": {
+    "category": "Foundational law",
+    "identity": "Defines and limits government power",
+    "mechanism": "Sets the standard all other laws must meet",
+    "problem": "The usual 'principles by which a state is governed' leaves out the limiting of government power, which separates a constitution from an ordinary legal code."
+  }
+},
+{
+  "id": "element",
+  "term": "Element",
+  "domain": "Chemistry",
+  "definition": "An element is a pure substance made entirely of atoms with the same number of protons, which cannot be broken down into simpler substances by chemical reactions.",
+  "pair": null,
+  "hasPermanentPage": true,
+  "fields": {
+    "category": "Pure substance",
+    "identity": "Made of atoms with the same number of protons",
+    "mechanism": "Cannot be broken down into simpler substances by chemical reactions",
+    "problem": "The usual definition does not say what makes a substance an element; the same number of protons in every atom does, and this separates an element from a compound, which reactions can break down."
+  }
+}
 ];
 
 // The SDAC filtering instructions live on the server (Supabase function filter-definition).

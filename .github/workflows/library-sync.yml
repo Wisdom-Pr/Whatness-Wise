@@ -1,0 +1,31 @@
+# Adds approved and verified WiseDefine definitions to the permanent library every day.
+# Run it by hand any time: GitHub -> Actions -> "Library sync" -> Run workflow.
+name: Library sync
+on:
+  schedule:
+    - cron: "17 3 * * *"   # every day, 03:17 UTC
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: library-sync
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Sync the library
+        run: python tools/library_sync.py
+      - name: Save the changes
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            git config user.name "WiseDefine library sync"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A
+            git commit -m "Library sync: approved and verified definitions"
+            git push
+          else
+            echo "Nothing new."
+          fi

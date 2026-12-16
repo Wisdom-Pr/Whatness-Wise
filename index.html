@@ -659,6 +659,29 @@ const NAVY = "#2C4870";
 const PINE = "#3C6E4F";
 const RULE = "#DDD6C4";
 
+// Recently searched words: kept on this device for RECENT_DAYS. Words searched in this
+// window stay at the top; after the window is closed and opened again they move below
+// the built-in words. (sessionStorage survives a reload but not closing the window.)
+const RECENT_KEY = "wd_recent";
+const RECENT_DAYS = 3;
+const WINDOW_ID = (() => {
+  try {
+    let s = sessionStorage.getItem("wd_window");
+    if (!s) { s = Math.random().toString(36).slice(2); sessionStorage.setItem("wd_window", s); }
+    return s;
+  } catch (e) { return "this-window"; }
+})();
+function loadRecent() {
+  try {
+    const cut = Date.now() - RECENT_DAYS * 86400000;
+    const list = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]");
+    return Array.isArray(list) ? list.filter((r) => r && r.at > cut && r.entry && r.entry.id && r.entry.definition) : [];
+  } catch (e) { return []; }
+}
+function saveRecent(list) {
+  try { localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, 60))); } catch (e) {}
+}
+
 const SEED_ENTRIES = [
 {
   "id": "first-order-effect",
@@ -1244,6 +1267,7 @@ function PipelineTab({ onSave }) {
 
 function WiseApp() {
   const [tab, setTab] = useState("browse");
+  const [recent, setRecent] = useState(loadRecent);
   const [entries, setEntries] = useState(SEED_ENTRIES);
   const [expandedId, setExpandedId] = useState(SEED_ENTRIES[0].id);
   const [query, setQuery] = useState("");
@@ -1286,11 +1310,32 @@ function WiseApp() {
 
   const normalize = (s) => s.toLowerCase().replace(/[-_\s]+/g, " ").trim();
 
+  const remember = (entry) => {
+    if (!entry || !entry.id || !entry.definition) return;
+    setRecent((prev) => {
+      const next = [{ entry, at: Date.now(), win: WINDOW_ID }, ...prev.filter((r) => r.entry.id !== entry.id)];
+      saveRecent(next);
+      return next;
+    });
+  };
+
+  // The list shown before searching: words searched in this window, then the built-in
+  // words, then words searched in earlier windows (last RECENT_DAYS days).
+  const homeEntries = React.useMemo(() => {
+    const seen = new Set();
+    const out = [];
+    const put = (e) => { if (e && !seen.has(e.id)) { seen.add(e.id); out.push(e); } };
+    recent.filter((r) => r.win === WINDOW_ID).forEach((r) => put(r.entry));
+    entries.forEach(put);
+    recent.filter((r) => r.win !== WINDOW_ID).forEach((r) => put(r.entry));
+    return out;
+  }, [recent, entries]);
+
   // Everything searchable: the app's own entries first, then library terms not already there.
   const allEntries = React.useMemo(() => {
-    const have = new Set(entries.map((e) => e.id));
-    return [...entries, ...library.filter((e) => !have.has(e.id))];
-  }, [entries, library]);
+    const have = new Set(homeEntries.map((e) => e.id));
+    return [...homeEntries, ...library.filter((e) => !have.has(e.id))];
+  }, [homeEntries, library]);
 
   // A term can also be found by its other names (e.g. "ADHD", "flu").
   // The term itself, the term without its "(field)" label, then its other names.
@@ -1322,13 +1367,14 @@ function WiseApp() {
   const exactHit = suggestions.length > 0 && names(suggestions[0]).includes(normalize(query));
 
   const pickSuggestion = (e) => {
+    remember(e);
     setQuery(e.term);
     setExpandedId(e.id);
     setSuggestOpen(false);
     setActiveSuggest(-1);
   };
 
-  const searchPool = normalize(query) ? allEntries : entries;
+  const searchPool = normalize(query) ? allEntries : homeEntries;
   const filtered = searchPool.filter((e) => {
     const q = normalize(query);
     if (!q) return true;
@@ -1360,7 +1406,12 @@ function WiseApp() {
 
   // Auto-open the definition when the search text is exactly one term.
   useEffect(() => {
-    if (exactHit) setExpandedId(suggestions[0].id);
+    if (!exactHit) return;
+    setExpandedId(suggestions[0].id);
+    // Count it as searched once the student stops typing on it.
+    const hit = suggestions[0];
+    const t = setTimeout(() => remember(hit), 1500);
+    return () => clearTimeout(t);
   }, [exactHit, query]);
 
   const addEntry = (entry) => {
@@ -1369,6 +1420,7 @@ function WiseApp() {
       const withoutDupe = prev.filter((e) => e.id !== entry.id);
       return [entry, ...withoutDupe];
     });
+    remember(entry);
     setExpandedId(entry.id);
   };
 

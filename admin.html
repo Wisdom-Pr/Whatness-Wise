@@ -788,6 +788,8 @@ async function runLibCheck() {
     if (!d || !d.entries) continue;
     d.entries.forEach(function (e) { if (e && e.definition) all.push({ e: e, coll: c.key }); });
   }
+  // Terms the daily library sync added.
+  try { var ad = await fetchLibFile("added.json"); (ad.entries || []).forEach(function (e) { if (e && e.definition) all.push({ e: e, coll: "added" }); }); } catch (x) {}
   msg.textContent = "Checking " + all.length + " definitions…";
   all.forEach(function (r) {
     var e = r.e, f = e.fields || {}, D = String(e.definition), coll = r.coll;

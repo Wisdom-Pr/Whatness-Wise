@@ -1,4 +1,12 @@
 {
   "_note": "Approved or verified term (lower case) -> library id to update, when the plain term would hit a choice page or a differently named entry.",
-  "derivative": "derivative-calculus"
+  "derivative": "derivative-calculus",
+  "contingency": "contingency-philosophy",
+  "inequality": "inequality",
+  "justification": "justification-epistemology",
+  "matrix": "matrix-biology",
+  "testimony": "testimony-epistemology",
+  "necessity": "necessity-criminal-law",
+  "recognition": "recognition-memory",
+  "_note2": "Words with several meanings: a verified result is never added again under the plain word; the meaning check stops an approval of another meaning from overwriting the mapped entry."
 }

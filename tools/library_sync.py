@@ -18,6 +18,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SITE = "https://wisedefine.wisdompro.tech/"
 TODAY = date.today().isoformat()
 ADDED_FILE = "added.json"
+# Date of the hand review of the whole library. Approvals older than this never replace library wording.
+LIBRARY_REVIEWED = "2026-12-16T15:00:00"
 
 
 def p(*parts):
@@ -77,12 +79,38 @@ def clean_term(ans):
     return t[:1].upper() + t[1:] if t else ""
 
 
+def cap(t):
+    t = re.sub(r"\s+", " ", (t or "").strip())
+    return t[:1].upper() + t[1:]
+
+
+def label(t):
+    """Category, identity, mechanism: capital first letter, no full stop."""
+    return cap(t).rstrip(" .;")
+
+
+def sentence(t):
+    """Resolved row: capital first letter, ends with a full stop."""
+    t = cap(t)
+    return t if not t or t[-1] in ".?!" else t + "."
+
+
+def same_meaning(entry, ans):
+    a = norm(ans.get("domain") or "")
+    if not a or a == "general":
+        return True
+    b = " ".join(norm(entry.get(k) or "") for k in ("domain", "field", "engineDomain"))
+    wa = {w for w in re.findall(r"[a-z]+", a) if len(w) > 3}
+    wb = {w for w in re.findall(r"[a-z]+", b) if len(w) > 3}
+    return bool(wa & wb)
+
+
 def fields_of(ans):
     f = {
-        "category": (ans.get("category") or "").strip(),
-        "identity": (ans.get("identity") or "").strip(),
-        "mechanism": (ans.get("mechanism") or "").strip(),
-        "problem": (ans.get("problem") or "").strip(),
+        "category": label(ans.get("category")),
+        "identity": label(ans.get("identity")),
+        "mechanism": label(ans.get("mechanism")),
+        "problem": sentence(ans.get("problem")),
         "status": "verified",
     }
     if ans.get("core_label"):
@@ -191,7 +219,7 @@ def main():
     pages = {f[:-5] for f in os.listdir(p("terms")) if f.endswith(".html")}
     template = read(p("terms", "osmosis.html"))
 
-    updated, created, skipped = [], [], []
+    updated, created, skipped, held_back = [], [], [], []
     changed = set()
     for it in items:
         ans = it.get("answer") or {}
@@ -209,6 +237,15 @@ def main():
         if hit:
             cname, e = hit
             if not approved:
+                continue
+            # The whole library was reviewed by hand; an older approval must not undo that review.
+            when = str(it.get("approved_at") or it.get("updated_at") or it.get("created_at") or "")
+            if not when or when < LIBRARY_REVIEWED:
+                held_back.append(f"{e['term']} (approved before the library review; library wording kept)")
+                continue
+            # A different meaning of the same word must never overwrite this entry.
+            if not same_meaning(e, ans):
+                held_back.append(f"{e['term']} (approved meaning is {ans.get('domain') or '?'}; library entry is {e.get('domain')})")
                 continue
             if e.get("definition") == definition and (e.get("fields") or {}).get("identity") == fields["identity"]:
                 continue
@@ -256,6 +293,8 @@ def main():
         pages.add(pid)
         created.append(term)
 
+    for h in held_back:
+        print("Not applied: " + h)
     if not (updated or created):
         print("Nothing to change.", *(["Skipped: " + s for s in skipped]), sep="\n")
         return

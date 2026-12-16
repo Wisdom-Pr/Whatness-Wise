@@ -998,15 +998,6 @@ function StatusNote({ status, review }) {
   }
   // Held definitions are shown to readers without any note; the doubts are reviewed in admin.html.
   if (status === "under_review") return null;
-  if (status === "under_review_note_disabled") {
-    const reasons = review && Array.isArray(review.failed) ? review.failed.map((t) => READER_NOTES[t]).filter(Boolean) : [];
-    return (
-      <div style={{ fontFamily: "ui-sans-serif, system-ui", fontSize: 13, color: INK, background: "#FFF6D6", border: "1px solid #F2C744", borderRadius: 4, padding: "8px 12px", marginTop: 10, lineHeight: 1.5 }}>
-        <strong>Still being checked.</strong> WiseDefine tests every definition before marking it verified. This one is probably usable, but the checker had {reasons.length === 1 ? "a doubt" : "doubts"}
-        {reasons.length > 0 ? <>: {reasons.join("; ")}.</> : "."} Use it with care until it is confirmed, and tell us through Feedback if you spot a problem.
-      </div>
-    );
-  }
   return null;
 }
 

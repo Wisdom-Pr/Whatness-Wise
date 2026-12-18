@@ -334,9 +334,18 @@ function renderReview() {
       '<div style="font-size:12px;color:#444;margin-bottom:8px;line-height:1.45">' + fields + '</div>' +
       '<div class="row" style="margin-bottom:6px"><label style="font-size:12px">Term&nbsp;</label><input type="text" id="rv-term-' + i + '" value="' + esc(guessTerm(a)) + '" style="min-width:220px" /></div>' +
       '<textarea id="rv-def-' + i + '" rows="3" style="width:100%;font-family:Georgia,serif;font-size:15px;padding:8px;border:1px solid var(--line);border-radius:4px">' + esc(a.definition || "") + '</textarea>' +
-      '<div class="row" style="margin-top:6px"><label style="font-size:13px"><input type="checkbox" class="rv-pick" data-i="' + i + '" /> Select</label><button class="primary" data-rv="' + i + '">Approve</button><span class="msgline" id="rv-msg-' + i + '"></span></div>' +
+      '<div class="row" style="margin-top:6px"><label style="font-size:13px"><input type="checkbox" class="rv-pick" data-i="' + i + '" /> Select</label><button class="primary" data-rv="' + i + '">Approve</button><button class="danger" data-rvdel="' + i + '">Delete</button><span class="msgline" id="rv-msg-' + i + '"></span></div>' +
     '</div>';
   }).join("");
+  box.querySelectorAll("button[data-rvdel]").forEach(function (b) {
+    b.onclick = async function () {
+      var row = reviewRows[Number(b.dataset.rvdel)];
+      if (!confirm("Delete this held definition? The next lookup of this word will write a fresh one.")) return;
+      var r = await sb.rpc("admin_delete_definition", { p_key: row.key });
+      if (r.error) { alert("Couldn't delete: " + r.error.message); return; }
+      loadReview(); loadDefs(); loadStats();
+    };
+  });
   box.querySelectorAll("button[data-rv]").forEach(function (b) {
     b.onclick = async function () {
       var i = Number(b.dataset.rv), row = reviewRows[i];

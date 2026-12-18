@@ -1424,6 +1424,13 @@ function WiseApp() {
     setExpandedId(entry.id);
   };
 
+  // The exact match came from an earlier live lookup (kept in the recent list), not from
+  // the library or the built-in words: offer to look it up again, so a corrected
+  // definition can replace the one stored on this device.
+  const libraryIds = React.useMemo(() => new Set(library.map((e) => e.id)), [library]);
+  const seedIds = React.useMemo(() => new Set(SEED_ENTRIES.map((e) => e.id)), []);
+  const pastLookup = exactHit && !libraryIds.has(suggestions[0].id) && !seedIds.has(suggestions[0].id) ? suggestions[0] : null;
+
   const lookupAndFilter = async () => {
     const term = query.trim();
     if (!term) return;
@@ -1592,6 +1599,20 @@ function WiseApp() {
                 Plus {library.length} saved terms, ready to search ·{" "}
                 <a href="terms/" style={{ color: CRIMSON }}>browse the WiseDefine Library</a>
               </p>
+            )}
+
+            {pastLookup && (
+              <div style={{ marginTop: 4, marginBottom: 12, fontFamily: "ui-sans-serif, system-ui", fontSize: 13, color: NAVY }}>
+                You looked this word up before; the definition below is the one saved on this device.{" "}
+                <button
+                  onClick={lookupAndFilter}
+                  disabled={lookupLoading}
+                  style={{ fontFamily: "ui-sans-serif, system-ui", fontSize: 13, fontWeight: 600, color: PINE, background: "none", border: "1px solid " + PINE, borderRadius: 3, padding: "4px 10px", cursor: lookupLoading ? "default" : "pointer", marginLeft: 4 }}
+                >
+                  {lookupLoading ? "Looking up again…" : "Look up again"}
+                </button>
+                {lookupError && <div style={{ color: CRIMSON, marginTop: 6 }}>{lookupError}</div>}
+              </div>
             )}
 
             {!hasTermMatch && query.trim() && (

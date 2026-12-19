@@ -1134,7 +1134,7 @@ async function exportColl(key) {
   var withDone = bel("b-exp-done").checked;
   var copy = JSON.parse(JSON.stringify(d)), n = 0;
   copy.entries.forEach(function (e) {
-    var row = B.rows[key + ":" + e.id], res = row && row.result;
+    if (!e) return; var row = B.rows[key + ":" + e.id], res = row && row.result;
     if (!row || !res || !res.definition) return;
     if (!(row.status === "approved" || (withDone && row.status === "done" && !bHeld(row)))) return;
     e.definition = res.definition;

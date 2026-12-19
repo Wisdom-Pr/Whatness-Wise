@@ -1145,7 +1145,7 @@ async function exportColl(key) {
     n++;
   });
   // Terms nobody has defined yet stay out of the published file.
-  copy.entries = copy.entries.filter(function (e) { return e.definition; });
+  copy.entries = copy.entries.filter(function (e) { return e && e.definition; });
   copy.count = copy.entries.length;
   copy.version = new Date().toISOString().slice(0, 10);
   var blob = new Blob([JSON.stringify(copy)], { type: "application/json" });

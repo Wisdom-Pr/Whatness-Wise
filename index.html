@@ -721,12 +721,12 @@ const SEED_ENTRIES = [
   "id": "bending-moment",
   "term": "Bending moment",
   "domain": "Structural Engineering",
-  "definition": "A bending moment is the internal turning effect at a section of a member that bends it, equal to the sum of the moments of all the forces acting on one side of that section.",
+  "definition": "A bending moment is the internal turning effect at a section of a member that bends it about an axis perpendicular to the member's length, equal to the sum of the moments about that axis of the forces acting on one side of the section.",
   "pair": "torsional-moment",
   "hasPermanentPage": true,
   "fields": {
     "category": "Internal moment",
-    "identity": "Turning effect at a section that bends the member",
+    "identity": "Turning effect at a section that bends the member about an axis perpendicular to its length",
     "mechanism": "Forces on one side of the section, from loads, prestress or support reactions, turn it about an axis across the member",
     "problem": "The usual definition ties bending moment to external loading, but prestress and restrained temperature change also cause it; it is defined at a section by the forces on one side."
   }
@@ -749,14 +749,14 @@ const SEED_ENTRIES = [
   "id": "democracy",
   "term": "Democracy",
   "domain": "Political Science",
-  "definition": "Democracy is a system of government in which ultimate power rests with the people, who exercise it through leaders they choose in free and fair elections.",
+  "definition": "Democracy is a system of government in which ultimate power rests with the people, who exercise it directly or through representatives they choose in free and fair elections.",
   "pair": null,
   "hasPermanentPage": true,
   "fields": {
     "category": "System of government",
     "identity": "Power rests with the people",
-    "mechanism": "Exercised through leaders chosen in free and fair elections",
-    "problem": "The usual 'government by the people' does not say how the people hold power; regular free and fair elections are what make it work."
+    "mechanism": "Exercised directly, or through representatives chosen in free and fair elections",
+    "problem": "The usual 'government by the people' does not say how the people exercise power: directly, as in referendums and assemblies, or through representatives chosen in free and fair elections."
   }
 },
 {
@@ -791,28 +791,28 @@ const SEED_ENTRIES = [
   "id": "speed",
   "term": "Speed",
   "domain": "Physics",
-  "definition": "Speed is a scalar quantity that measures how much distance an object covers in a given time.",
+  "definition": "Speed is a scalar quantity that measures how much distance an object covers in a given time, regardless of direction.",
   "pair": null,
   "hasPermanentPage": true,
   "fields": {
     "category": "Scalar quantity",
-    "identity": "Distance an object covers",
+    "identity": "Distance an object covers, regardless of direction",
     "mechanism": "Measured against the time taken",
-    "problem": "The usual 'how fast' defines speed by itself, and drops the time half of the ratio."
+    "problem": "The usual 'how fast' defines speed by itself and drops the time half of the ratio; 'regardless of direction' separates speed from velocity."
   }
 },
 {
   "id": "constitution",
   "term": "Constitution",
   "domain": "Law",
-  "definition": "A constitution is a state's foundational law, which defines and limits government power and sets the standard all other laws must meet.",
+  "definition": "A constitution is the body of fundamental rules, written or unwritten, that establishes a state's government, limits its power and sets the standard all other laws must meet.",
   "pair": null,
   "hasPermanentPage": true,
   "fields": {
-    "category": "Foundational law",
-    "identity": "Defines and limits government power",
+    "category": "Body of fundamental rules",
+    "identity": "Establishes a state's government and limits its power, whether written in one document or not",
     "mechanism": "Sets the standard all other laws must meet",
-    "problem": "The usual 'principles by which a state is governed' leaves out the limiting of government power, which separates a constitution from an ordinary legal code."
+    "problem": "The usual 'principles by which a state is governed' leaves out the limiting of government power, and a constitution is not always one written document, as the United Kingdom shows."
   }
 },
 {

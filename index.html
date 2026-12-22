@@ -1330,12 +1330,18 @@ function WiseApp() {
   const homeEntries = React.useMemo(() => {
     const seen = new Set();
     const out = [];
-    const put = (e) => { if (e && !seen.has(e.id)) { seen.add(e.id); out.push(e); } };
+    // A word saved in the recent list may since have been improved: for built-in and
+    // library words, always show today's version, never the copy kept on the device.
+    const current = new Map();
+    library.forEach((e) => current.set(e.id, e));
+    entries.forEach((e) => current.set(e.id, e));
+    const fresh = (e) => (e && current.has(e.id) ? current.get(e.id) : e);
+    const put = (e) => { e = fresh(e); if (e && !seen.has(e.id)) { seen.add(e.id); out.push(e); } };
     recent.filter((r) => r.win === WINDOW_ID).forEach((r) => put(r.entry));
     entries.forEach(put);
     recent.filter((r) => r.win !== WINDOW_ID).forEach((r) => put(r.entry));
     return out;
-  }, [recent, entries]);
+  }, [recent, entries, library]);
 
   // Everything searchable: the app's own entries first, then library terms not already there.
   const allEntries = React.useMemo(() => {

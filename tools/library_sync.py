@@ -242,7 +242,7 @@ def main():
             if not approved:
                 continue
             # The whole library was reviewed by hand; an older approval must not undo that review.
-            when = str(it.get("approved_at") or it.get("updated_at") or it.get("created_at") or "")
+            when = str(it.get("at") or it.get("approved_at") or it.get("updated_at") or it.get("created_at") or "")
             if not when or when < LIBRARY_REVIEWED:
                 held_back.append(f"{e['term']} (approved before the library review; library wording kept)")
                 continue

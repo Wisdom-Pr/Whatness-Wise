@@ -199,6 +199,9 @@ def new_page(template, entry, related):
 # ---------- main ----------
 def main():
     items = fetch_items()
+    if items:
+        # Field names only (no content), to show what the database sends.
+        print("Fields sent:", ", ".join(sorted(items[0].keys())), "| approved items:", sum(1 for x in items if x.get("approved")))
     mapping = {k: v for k, v in json.loads(read(p("tools", "library_map.json"))).items() if not k.startswith("_")}
 
     collections = {}

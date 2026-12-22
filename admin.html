@@ -153,6 +153,7 @@ function renderShell() {
   document.getElementById("ap-q").oninput = renderApproved;
   wireBatch();
   bel("lc-run").onclick = runLibCheck;
+  wireRecheck();
 }
 
 async function loadStats() {
@@ -280,7 +281,8 @@ var REVIEW_TEST_NAMES = {
   plain_word: "uses a word a learner would need to look up", consistency: "breakdown and definition disagree",
   changes: "changes listed but not made", circularity: "defines the term with itself",
   length: "too long", flagged: "the flagged problem is not fixed",
-  clarity: "the sentence is unclear", one_meaning: "mixes two different meanings"
+  clarity: "the sentence is unclear", one_meaning: "mixes two different meanings",
+  coverage: "leaves out a standard kind of the term"
 };
 var reviewRows = [];
 function guessTerm(a) {
@@ -782,7 +784,137 @@ function wireBatch() {
 // ---- Library check: scans every published collection for faults a pattern can catch ----
 function libCheckHtml() {
   return '<h2>Check library</h2><div class="panel"><p style="font-size:13px;margin-top:0">Scans every published definition for faults a machine can catch: missing or badly formatted fields, dashes, over-long definitions, a word with several meanings but no "which meaning?" page, and labels that may contradict the definition. Run it after each batch you publish. It cannot judge whether the science is right, so still read new definitions.</p>' +
-    '<div class="row" style="margin-bottom:8px"><button class="primary" id="lc-run">Check library</button><span class="msgline" id="lc-msg"></span></div><div id="lc-out"></div></div>';
+    '<div class="row" style="margin-bottom:8px"><button class="primary" id="lc-run">Check library</button><span class="msgline" id="lc-msg"></span></div><div id="lc-out"></div></div>' +
+    '<h2>Re-check library with AI</h2><div class="panel"><p style="font-size:13px;margin-top:0">Sends each published definition through the same 13 tests a new definition passes, including the coverage test (does it leave out a standard kind of the term?). Nothing is changed by itself: weak definitions are listed here, you press <strong>Rewrite</strong> to have the system write a new one, read it, and approve. Approved rewrites reach the library at the next hourly sync. Each check is one AI call (about $0.003 with Haiku), so the whole library costs roughly $10 to $15. Progress is kept on this computer, so you can stop and continue later.</p>' +
+    '<div class="row" style="margin-bottom:8px"><select id="rc-coll"><option value="">All collections</option></select>' +
+    '<button class="primary" id="rc-start">Start</button><button id="rc-stop">Stop</button><button id="rc-show">Show results</button><button class="danger" id="rc-reset">Forget progress</button>' +
+    '<span class="msgline" id="rc-msg"></span></div><div id="rc-out"></div></div>';
+}
+
+// ---- Re-check library with AI: reviewer-only pass over published entries ----
+var RC_KEY = "wd-recheck-v1", RC = { stop: false, running: false, list: [] };
+function rcLoad() { try { return JSON.parse(localStorage.getItem(RC_KEY) || "{}"); } catch (e) { return {}; } }
+function rcSave(o) { try { localStorage.setItem(RC_KEY, JSON.stringify(o)); } catch (e) {} }
+async function rcEntries() {
+  var sel = bel("rc-coll").value, all = [], seen = {};
+  for (var i = 0; i < BCOLLS.length; i++) {
+    var c = BCOLLS[i], d = null;
+    if (sel && sel !== c.key) continue;
+    for (var j = 0; j < c.files.length && !d; j++) { try { d = await fetchLibFile(c.files[j]); } catch (x) {} }
+    if (!d || !d.entries) continue;
+    d.entries.forEach(function (e) { if (e && e.definition && !seen[e.id]) { seen[e.id] = 1; all.push({ e: e, coll: c.key }); } });
+  }
+  if (!sel || sel === "added") {
+    try { var ad = await fetchLibFile("added.json"); (ad.entries || []).forEach(function (e) { if (e && e.definition && !seen[e.id]) { seen[e.id] = 1; all.push({ e: e, coll: "added" }); } }); } catch (x) {}
+  }
+  return all;
+}
+async function rcCall(body) {
+  var s = await sb.auth.getSession();
+  var tok = s.data && s.data.session && s.data.session.access_token;
+  if (!tok) return { auth: true };
+  var resp = await fetch(SUPABASE_URL + "/functions/v1/filter-definition", {
+    method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok }, body: JSON.stringify(body)
+  });
+  var text = await resp.text(), data = null;
+  try { data = JSON.parse(text); } catch (e) {}
+  return { status: resp.status, data: data, text: text };
+}
+async function rcStart() {
+  if (RC.running) return;
+  var msg = bel("rc-msg"), done = rcLoad();
+  msg.textContent = "Loading the library…";
+  var all = await rcEntries();
+  var todo = all.filter(function (r) { var d = done[r.e.id]; return !d || d.def !== r.e.definition; });
+  if (!todo.length) { msg.textContent = "All " + all.length + " definitions are already checked."; rcShow(); return; }
+  if (!confirm("Check " + todo.length + " definitions (" + (all.length - todo.length) + " already done)? This uses AI credit, roughly $" + Math.max(1, Math.round(todo.length * 0.003)) + ".")) { msg.textContent = ""; return; }
+  RC.stop = false; RC.running = true;
+  var n = 0, failedCalls = 0, weak = 0, idx = 0;
+  async function worker() {
+    while (!RC.stop && idx < todo.length) {
+      var r = todo[idx++], e = r.e, f = e.fields || {};
+      var res = await rcCall({ mode: "review", term: e.term, entry: {
+        domain: e.domain || e.field || "", standard: e.standard || "", category: f.category || "", identity: f.identity || "",
+        mechanism: f.mechanism || "", problem: f.problem || "", definition: e.definition } });
+      if (res.auth || res.status === 401) { RC.stop = true; msg.textContent = "Signed out. Sign in again and press Start to continue."; return; }
+      if (res.status === 403) { RC.stop = true; msg.textContent = "The server function is older than v28 or you are not an admin. Deploy v28 first."; return; }
+      if (res.status !== 200 || !res.data || !res.data.review) {
+        failedCalls++;
+        if (failedCalls >= 5 && failedCalls > n / 2) { RC.stop = true; msg.textContent = "The checker keeps failing (" + (res.text || "").slice(0, 120) + "). Check the AI credit, then press Start to continue."; return; }
+        continue;
+      }
+      var rv = res.data.review;
+      done[e.id] = { term: e.term, coll: r.coll, def: e.definition, page: e.page || "", pass: rv.pass, failed: rv.failed || [], fix: rv.fix_instructions || [], model: res.data.model_used || "", at: Date.now() };
+      if (!rv.pass) weak++;
+      n++;
+      if (n % 5 === 0) rcSave(done);
+      msg.textContent = "Checked " + n + " of " + todo.length + ", " + weak + " weak so far" + (failedCalls ? ", " + failedCalls + " calls failed (they will be retried next time)" : "") + "…";
+    }
+  }
+  await Promise.all([worker(), worker(), worker()]);
+  rcSave(done); RC.running = false;
+  if (!/Signed out|older than|keeps failing/.test(msg.textContent)) msg.textContent = (RC.stop ? "Stopped. " : "Finished. ") + "Checked " + n + ", " + weak + " weak." + (failedCalls ? " " + failedCalls + " calls failed; press Start to retry them." : "");
+  rcShow();
+}
+function rcShow() {
+  var done = rcLoad(), out = bel("rc-out");
+  var ids = Object.keys(done), weak = ids.filter(function (k) { return !done[k].pass && !done[k].fixed; });
+  var nFixed = ids.filter(function (k) { return done[k].fixed; }).length;
+  RC.list = weak.map(function (k) { return Object.assign({ id: k }, done[k]); }).sort(function (a, b) { return a.term.localeCompare(b.term); });
+  if (!ids.length) { out.innerHTML = '<p style="font-size:13px">Nothing checked yet.</p>'; return; }
+  var head = '<p style="font-size:13px">' + ids.length + ' checked, ' + (ids.length - weak.length - nFixed) + ' passed, ' + nFixed + ' rewritten and approved, <strong>' + weak.length + ' to look at</strong>.</p>';
+  if (!weak.length) { out.innerHTML = head; return; }
+  out.innerHTML = head + RC.list.map(function (x, i) {
+    var why = x.failed.map(function (t) { return REVIEW_TEST_NAMES[t] || t; }).join("; ");
+    return '<div class="fb" style="padding:10px;margin-bottom:8px" id="rc-row-' + i + '">' +
+      '<div style="font-size:15px"><a href="' + esc(x.page || ("terms/" + x.id + ".html")) + '" target="_blank" rel="noopener"><strong>' + esc(x.term) + '</strong></a> <span class="meta">' + esc(x.coll) + '</span></div>' +
+      '<div style="font-family:Georgia,serif;font-size:15px;margin:6px 0">' + esc(x.def) + '</div>' +
+      '<div style="font-size:13px;color:#a3262a"><strong>Why flagged:</strong> ' + esc(why || "no reason given") + '</div>' +
+      (x.fix.length ? '<div style="font-size:13px;color:#444;margin-top:2px"><strong>Checker\'s note:</strong> ' + esc(x.fix.join(" ")) + '</div>' : '') +
+      '<div class="row" style="margin-top:8px"><button class="primary" data-rw="' + i + '">Rewrite</button><button data-ok="' + i + '">It is fine</button><span class="msgline" id="rc-m-' + i + '"></span></div>' +
+      '<div id="rc-new-' + i + '"></div></div>';
+  }).join("");
+  out.querySelectorAll("button[data-ok]").forEach(function (b) {
+    b.onclick = function () { var x = RC.list[Number(b.dataset.ok)], d = rcLoad(); if (d[x.id]) { d[x.id].pass = true; d[x.id].overruled = true; rcSave(d); } b.closest(".fb").remove(); };
+  });
+  out.querySelectorAll("button[data-rw]").forEach(function (b) { b.onclick = function () { rcRewrite(Number(b.dataset.rw), b); }; });
+}
+async function rcRewrite(i, btn) {
+  var x = RC.list[i], m = bel("rc-m-" + i), box = bel("rc-new-" + i);
+  btn.disabled = true; m.textContent = "Writing a new definition (up to a minute)…";
+  var res = await rcCall({ mode: "lookup", term: x.term, fresh: true });
+  btn.disabled = false;
+  if (res.status !== 200 || !res.data) { m.textContent = "Couldn't rewrite: " + (res.text || "").slice(0, 160); return; }
+  var cand = (res.data.candidates || [])[0];
+  var raw = ((cand && cand.content && cand.content.parts) || []).map(function (p) { return p.text || ""; }).join("").trim();
+  var mm = raw.match(/\{[\s\S]*\}/), p = null;
+  try { p = JSON.parse(mm ? mm[0] : raw); } catch (e) {}
+  if (!p || !p.definition) { m.textContent = "The answer had no definition. Try again."; return; }
+  var st = res.data.status || p.status || "";
+  var failed = (res.data.review && res.data.review.failed) || [];
+  m.textContent = st === "verified" ? "The new definition passed all tests." : "The new definition did not pass every test" + (failed.length ? " (" + failed.map(function (t) { return REVIEW_TEST_NAMES[t] || t; }).join("; ") + ")" : "") + ". Edit it before approving.";
+  box.innerHTML = '<div style="font-size:12px;color:#444;margin-top:8px">New definition (you can edit it):</div>' +
+    '<textarea id="rc-def-' + i + '" rows="3" style="width:100%;font-family:Georgia,serif;font-size:15px;padding:8px;border:1px solid var(--line);border-radius:4px">' + esc(p.definition) + '</textarea>' +
+    '<div class="row" style="margin-top:6px"><button class="primary" id="rc-ap-' + i + '"' + (res.data.key ? '' : ' disabled title="Deploy v28 first"') + '>Approve</button><span class="msgline" id="rc-am-' + i + '"></span></div>';
+  bel("rc-ap-" + i).onclick = async function () {
+    var def = bel("rc-def-" + i).value.trim(), am = bel("rc-am-" + i);
+    if (!def) { am.textContent = "The definition is empty."; return; }
+    am.textContent = "Saving…";
+    var r = await sb.rpc("admin_approve_definition", { p_key: res.data.key, p_term: x.term, p_definition: def });
+    if (r.error) { am.textContent = "Couldn't approve: " + r.error.message; return; }
+    var d = rcLoad(); if (d[x.id]) { d[x.id].fixed = true; rcSave(d); }
+    am.textContent = "Approved. The library page updates at the next hourly sync.";
+    bel("rc-ap-" + i).disabled = true;
+  };
+}
+function wireRecheck() {
+  var sel = bel("rc-coll");
+  BCOLLS.forEach(function (c) { var o = document.createElement("option"); o.value = c.key; o.textContent = c.label; sel.appendChild(o); });
+  var o = document.createElement("option"); o.value = "added"; o.textContent = "Added by sync"; sel.appendChild(o);
+  bel("rc-start").onclick = rcStart;
+  bel("rc-stop").onclick = function () { RC.stop = true; };
+  bel("rc-show").onclick = rcShow;
+  bel("rc-reset").onclick = function () { if (confirm("Forget all re-check results on this computer?")) { localStorage.removeItem(RC_KEY); rcShow(); } };
 }
 var LC_OK_KEY = "wd-libcheck-ok";
 // Read and confirmed fine on 15 Dec 2026: the category names a procedure and the definition describes it correctly.

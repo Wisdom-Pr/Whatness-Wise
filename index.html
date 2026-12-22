@@ -51,7 +51,10 @@
 /* Phones: a slim version, 12px wide, inside the page's 20px side margin so it never covers text. */
 @media (max-width: 600px) { .wd-frame { width: 12px; z-index: 2; } }
 
-#root, #accountbar, #keybar { position: relative; z-index: 1; }
+#root, #accountbar, #keybar, #site-links { position: relative; z-index: 1; }
+#site-links { max-width: 560px; margin: 8px auto 0; padding: 14px 20px 80px; border-top: 1px solid #DDD6C4; font-family: ui-sans-serif, system-ui; font-size: 13px; text-align: center; }
+#site-links a { color: #2C4870; margin: 0 9px; text-decoration: none; }
+#site-links a:hover { text-decoration: underline; }
 </style>
 <link rel="manifest" href="manifest.json" />
 </head>
@@ -458,6 +461,9 @@
 <div class="wd-frame wd-frame-left"><svg viewBox="0 0 234 1620" preserveAspectRatio="none" aria-hidden="true"><polygon fill="#FFFFFF" points="233,15 5,810 233,1610"/><polygon fill="#00B0F0" points="233,15 5,810 233,1610 233,1380 38,815 233,250"/><polygon fill="#EE0000" points="231,285 47,815 231,1345 231,1235 113,818 231,400"/><polygon fill="#0B1D45" points="226,450 121,818 226,1185"/></svg></div>
 <div class="wd-frame wd-frame-right"><svg viewBox="0 0 234 1620" preserveAspectRatio="none" aria-hidden="true"><polygon fill="#FFFFFF" points="233,15 5,810 233,1610"/><polygon fill="#00B0F0" points="233,15 5,810 233,1610 233,1380 38,815 233,250"/><polygon fill="#EE0000" points="231,285 47,815 231,1345 231,1235 113,818 231,400"/><polygon fill="#0B1D45" points="226,450 121,818 226,1185"/></svg></div>
 <div id="root"></div>
+<nav id="site-links" aria-label="About WiseDefine">
+  <a href="about.html">About</a><a href="about.html#institutions">For institutions</a><a href="privacy.html">Privacy</a><a href="terms-of-use.html">Terms of use</a>
+</nav>
 
 <script>
   var WISE_PROVIDER_STORAGE = "wise_api_provider";
@@ -771,13 +777,13 @@ const SEED_ENTRIES = [
   "id": "force",
   "term": "Force",
   "domain": "Physics and Structural Engineering",
-  "definition": "A force is a push or pull one object exerts on another as a whole, changing the other object's state of motion or its shape.",
+  "definition": "A force is a push or pull one object exerts on another as a whole, which changes, or tends to change, the other object's state of motion or its shape.",
   "pair": null,
   "hasPermanentPage": true,
   "fields": {
     "category": "Physical interaction",
     "identity": "A push or pull exerted by one object on another, as a whole",
-    "mechanism": "Changes the state of motion or the shape of the object it acts on",
+    "mechanism": "Changes or tends to change the state of motion or the shape of the object it acts on",
     "problem": "The usual physics phrasing misses deformation without motion, as in a loaded column; 'as a whole' separates force from pressure and stress, which act per unit area."
   }
 },
@@ -1029,7 +1035,7 @@ function ShareRow({ entry }) {
   const site = "https://wisedefine.wisdompro.tech/";
   const path = entry.page || (entry.hasPermanentPage ? `${entry.id}.html` : `?q=${encodeURIComponent(entry.term)}`);
   const url = site + path;
-  const text = `${entry.term}: ${entry.definition}\n\nDefined by WiseDefine`;
+  const text = `${capFirst(entry.term)}: ${entry.definition}\n\nDefined by WiseDefine`;
   const links = [
     ["Telegram", `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`],
     ["WhatsApp", `https://wa.me/?text=${encodeURIComponent(text + "\n" + url)}`],
@@ -1067,7 +1073,7 @@ function EntryCard({ entry, entries, expanded, onToggle }) {
         }}
       >
         <span style={{ fontFamily: "ui-serif, Georgia, serif", fontSize: 20, color: INK, fontWeight: 600 }}>
-          {entry.term}
+          {capFirst(entry.term)}
         </span>
         <span style={{ fontFamily: "ui-sans-serif, system-ui", fontSize: 11, color: CRIMSON, letterSpacing: "0.02em" }}>
           {expanded ? "hide breakdown" : "show breakdown"}
@@ -1092,7 +1098,7 @@ function EntryCard({ entry, entries, expanded, onToggle }) {
       </div>
       {entry.typed && (
         <div style={{ fontFamily: "ui-sans-serif, system-ui", fontSize: 13, color: INK, background: "#FFF6D6", border: "1px solid #F2C744", borderRadius: 4, padding: "6px 10px", marginBottom: 10 }}>
-          You typed <i>{entry.typed}</i>. The correct spelling for this meaning is <b>{entry.term}</b>.
+          You typed <i>{entry.typed}</i>. The correct spelling for this meaning is <b>{capFirst(entry.term)}</b>.
         </div>
       )}
       <p style={{ fontFamily: "ui-serif, Georgia, serif", fontSize: 16, color: INK, lineHeight: 1.6, margin: 0 }}>
@@ -1843,6 +1849,20 @@ wiseCheckEnabledAndMount();
     document.getElementById("feedback-email-wrap").style.display = user ? "none" : "block";
     modal.style.display = "flex";
   });
+
+  // Links from the About, Privacy and Terms pages: ./#contact and ./#contact-institution open this form.
+  function openFromHash() {
+    var h = location.hash;
+    if (h !== "#contact" && h !== "#contact-institution") return;
+    document.getElementById("feedback-type").value = "other";
+    if (h === "#contact-institution" && !document.getElementById("feedback-message").value) {
+      document.getElementById("feedback-message").value = "Institutional access: [institution name, number of students and staff, and how to reach you]\n";
+    }
+    document.getElementById("feedback-open-btn").click();
+    history.replaceState(null, "", location.pathname + location.search);
+  }
+  setTimeout(openFromHash, 600);
+  window.addEventListener("hashchange", openFromHash);
 
   document.getElementById("feedback-close-btn").addEventListener("click", function () {
     modal.style.display = "none";

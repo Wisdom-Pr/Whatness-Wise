@@ -792,7 +792,8 @@ function libCheckHtml() {
 }
 
 // ---- Re-check library with AI: reviewer-only pass over published entries ----
-var RC_KEY = "wd-recheck-v1", RC = { stop: false, running: false, list: [] };
+// v2: results from before the v29 article fix are dropped.
+var RC_KEY = "wd-recheck-v2", RC_SERIOUS = { truth: 1, neighbour: 1, coverage: 1, one_meaning: 1, circularity: 1, units: 1 }, RC = { stop: false, running: false, list: [] };
 function rcLoad() { try { return JSON.parse(localStorage.getItem(RC_KEY) || "{}"); } catch (e) { return {}; } }
 function rcSave(o) { try { localStorage.setItem(RC_KEY, JSON.stringify(o)); } catch (e) {} }
 async function rcEntries() {
@@ -860,13 +861,19 @@ function rcShow() {
   var done = rcLoad(), out = bel("rc-out");
   var ids = Object.keys(done), weak = ids.filter(function (k) { return !done[k].pass && !done[k].fixed; });
   var nFixed = ids.filter(function (k) { return done[k].fixed; }).length;
-  RC.list = weak.map(function (k) { return Object.assign({ id: k }, done[k]); }).sort(function (a, b) { return a.term.localeCompare(b.term); });
+  function serious(x) { return (x.failed || []).some(function (t) { return RC_SERIOUS[t]; }); }
+  RC.list = weak.map(function (k) { return Object.assign({ id: k }, done[k]); }).sort(function (a, b) {
+    return (serious(b) ? 1 : 0) - (serious(a) ? 1 : 0) || a.term.localeCompare(b.term); });
+  var nSerious = RC.list.filter(serious).length;
   if (!ids.length) { out.innerHTML = '<p style="font-size:13px">Nothing checked yet.</p>'; return; }
-  var head = '<p style="font-size:13px">' + ids.length + ' checked, ' + (ids.length - weak.length - nFixed) + ' passed, ' + nFixed + ' rewritten and approved, <strong>' + weak.length + ' to look at</strong>.</p>';
+  var head = '<p style="font-size:13px">' + ids.length + ' checked, ' + (ids.length - weak.length - nFixed) + ' passed, ' + nFixed + ' rewritten and approved, <strong>' + weak.length + ' to look at</strong>: ' + nSerious + ' serious, ' + (weak.length - nSerious) + ' polish.</p>';
   if (!weak.length) { out.innerHTML = head; return; }
   out.innerHTML = head + RC.list.map(function (x, i) {
     var why = x.failed.map(function (t) { return REVIEW_TEST_NAMES[t] || t; }).join("; ");
-    return '<div class="fb" style="padding:10px;margin-bottom:8px" id="rc-row-' + i + '">' +
+    var sec = "";
+    if (i === 0 && serious(x)) sec = '<h3 style="margin:14px 0 6px;color:#a3262a">Serious: may be wrong or misleading</h3><p style="font-size:12px;margin:0 0 8px;color:#444">A false claim, fits a neighbouring concept, leaves out a standard kind, mixes two meanings, or defines the term with itself. Fix these first.</p>';
+    if (!serious(x) && (i === 0 || serious(RC.list[i - 1]))) sec = '<h3 style="margin:18px 0 6px;color:#8a6d00">Polish: correct, but could read better</h3><p style="font-size:12px;margin:0 0 8px;color:#444">A specialist word, length, or wording. Worth doing when there is time.</p>';
+    return sec + '<div class="fb" style="padding:10px;margin-bottom:8px" id="rc-row-' + i + '">' +
       '<div style="font-size:15px"><a href="' + esc(x.page || ("terms/" + x.id + ".html")) + '" target="_blank" rel="noopener"><strong>' + esc(x.term) + '</strong></a> <span class="meta">' + esc(x.coll) + '</span></div>' +
       '<div style="font-family:Georgia,serif;font-size:15px;margin:6px 0">' + esc(x.def) + '</div>' +
       '<div style="font-size:13px;color:#a3262a"><strong>Why flagged:</strong> ' + esc(why || "no reason given") + '</div>' +

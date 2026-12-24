@@ -924,6 +924,15 @@ async function callSharedBackend(request) {
   }
 }
 
+// Drop a full stop, question mark or exclamation mark typed at the end of a term
+// ("Take it for granted." -> "Take it for granted"), so headings stay clean and both
+// spellings share one saved result. Abbreviations such as "U.S." and "etc." keep theirs.
+function cleanTerm(s) {
+  let t = String(s || "").trim();
+  if (/(^|[\s.])[A-Za-z]\.$/.test(t) || /\betc\.$/i.test(t)) return t;
+  return t.replace(/[\s.!?\u2026]+$/, "").trim();
+}
+
 // request = { mode: "lookup", term } or { mode: "filter", term, standard }
 async function callClaude(request) {
   return callSharedBackend(request);
@@ -940,6 +949,7 @@ function slugify(term) {
 // One look for every definition, saved or new: rows start with a capital letter,
 // short labels (Category, Identity, Mechanism) carry no full stop, sentences end with one.
 function capFirst(t) {
+  t = cleanTerm(t); // also tidies headings of words looked up before this fix
   const w = t.split(/\s/)[0];
   if (/[A-Z]/.test(w.slice(1))) return t; // keep words such as pH or eBay as written
   return t.charAt(0).toUpperCase() + t.slice(1);
@@ -1138,7 +1148,7 @@ function PipelineTab({ onSave }) {
     setLoading(true);
     setResult(null);
     try {
-      const parsed = await callClaude({ mode: "filter", term: term.trim(), standard: raw.trim() });
+      const parsed = await callClaude({ mode: "filter", term: cleanTerm(term), standard: raw.trim() });
       if (!parsed.definition) {
         throw new Error("Response parsed but had no 'definition' field. Raw: " + JSON.stringify(parsed).slice(0, 300));
       }
@@ -1316,7 +1326,7 @@ function WiseApp() {
     } catch (e) {}
   }, []);
 
-  const normalize = (s) => s.toLowerCase().replace(/[-_\s]+/g, " ").trim();
+  const normalize = (s) => cleanTerm(s).toLowerCase().replace(/[-_\s]+/g, " ").trim();
 
   const remember = (entry) => {
     if (!entry || !entry.id || !entry.definition) return;
@@ -1446,7 +1456,7 @@ function WiseApp() {
   const pastLookup = exactHit && !libraryIds.has(suggestions[0].id) && !seedIds.has(suggestions[0].id) ? suggestions[0] : null;
 
   const lookupAndFilter = async () => {
-    const term = query.trim();
+    const term = cleanTerm(query);
     if (!term) return;
     setLookupError("");
     setLookupLoading(true);

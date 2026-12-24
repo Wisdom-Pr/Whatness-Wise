@@ -794,6 +794,17 @@ function libCheckHtml() {
 // ---- Re-check library with AI: reviewer-only pass over published entries ----
 // v2: results from before the v29 article fix are dropped.
 var RC_KEY = "wd-recheck-v2", RC_SERIOUS = { truth: 1, neighbour: 1, coverage: 1, one_meaning: 1, circularity: 1, units: 1 }, RC = { stop: false, running: false, list: [] };
+// Definitions the admin approved are final: the re-check skips them while their wording
+// is unchanged. Matched by the definition text itself, so term spellings do not matter.
+var RC_APPROVED = null;
+function rcNorm(t) { return String(t || "").toLowerCase().replace(/\s+/g, " ").trim(); }
+async function rcApprovedSet() {
+  var r = await sb.rpc("admin_approved_list");
+  var set = {};
+  (r.data || []).forEach(function (x) { var d = x && x.answer && x.answer.definition; if (d) set[rcNorm(d)] = 1; });
+  RC_APPROVED = set;
+  return set;
+}
 function rcLoad() { try { return JSON.parse(localStorage.getItem(RC_KEY) || "{}"); } catch (e) { return {}; } }
 function rcSave(o) { try { localStorage.setItem(RC_KEY, JSON.stringify(o)); } catch (e) {} }
 async function rcEntries() {
@@ -825,10 +836,11 @@ async function rcStart() {
   if (RC.running) return;
   var msg = bel("rc-msg"), done = rcLoad();
   msg.textContent = "Loading the library…";
-  var all = await rcEntries();
-  var todo = all.filter(function (r) { var d = done[r.e.id]; return !d || d.def !== r.e.definition; });
-  if (!todo.length) { msg.textContent = "All " + all.length + " definitions are already checked."; rcShow(); return; }
-  if (!confirm("Check " + todo.length + " definitions (" + (all.length - todo.length) + " already done)? This uses AI credit, roughly $" + Math.max(1, Math.round(todo.length * 0.003)) + ".")) { msg.textContent = ""; return; }
+  var all = await rcEntries(), appr = await rcApprovedSet();
+  var nAppr = all.filter(function (r) { return appr[rcNorm(r.e.definition)]; }).length;
+  var todo = all.filter(function (r) { var d = done[r.e.id]; return !appr[rcNorm(r.e.definition)] && (!d || d.def !== r.e.definition); });
+  if (!todo.length) { msg.textContent = "All " + all.length + " definitions are already checked or approved by you."; rcShow(); return; }
+  if (!confirm("Check " + todo.length + " definitions (" + (all.length - todo.length - nAppr) + " already done, " + nAppr + " approved by you and skipped)? This uses AI credit, roughly $" + Math.max(1, Math.round(todo.length * 0.003)) + ".")) { msg.textContent = ""; return; }
   RC.stop = false; RC.running = true;
   var n = 0, failedCalls = 0, weak = 0, idx = 0;
   async function worker() {
@@ -857,8 +869,12 @@ async function rcStart() {
   if (!/Signed out|older than|keeps failing/.test(msg.textContent)) msg.textContent = (RC.stop ? "Stopped. " : "Finished. ") + "Checked " + n + ", " + weak + " weak." + (failedCalls ? " " + failedCalls + " calls failed; press Start to retry them." : "");
   rcShow();
 }
-function rcShow() {
+async function rcShow() {
   var done = rcLoad(), out = bel("rc-out");
+  var appr = RC_APPROVED || await rcApprovedSet();
+  // A flagged definition that has since been approved word for word is settled.
+  Object.keys(done).forEach(function (k) { if (!done[k].pass && !done[k].fixed && appr[rcNorm(done[k].def)]) done[k].fixed = true; });
+  rcSave(done);
   var ids = Object.keys(done), weak = ids.filter(function (k) { return !done[k].pass && !done[k].fixed; });
   var nFixed = ids.filter(function (k) { return done[k].fixed; }).length;
   function serious(x) { return (x.failed || []).some(function (t) { return RC_SERIOUS[t]; }); }
@@ -866,7 +882,7 @@ function rcShow() {
     return (serious(b) ? 1 : 0) - (serious(a) ? 1 : 0) || a.term.localeCompare(b.term); });
   var nSerious = RC.list.filter(serious).length;
   if (!ids.length) { out.innerHTML = '<p style="font-size:13px">Nothing checked yet.</p>'; return; }
-  var head = '<p style="font-size:13px">' + ids.length + ' checked, ' + (ids.length - weak.length - nFixed) + ' passed, ' + nFixed + ' rewritten and approved, <strong>' + weak.length + ' to look at</strong>: ' + nSerious + ' serious, ' + (weak.length - nSerious) + ' polish.</p>';
+  var head = '<p style="font-size:13px">' + ids.length + ' checked, ' + (ids.length - weak.length - nFixed) + ' passed, ' + nFixed + ' approved by you, <strong>' + weak.length + ' to look at</strong>: ' + nSerious + ' serious, ' + (weak.length - nSerious) + ' polish.</p>';
   if (!weak.length) { out.innerHTML = head; return; }
   out.innerHTML = head + RC.list.map(function (x, i) {
     var why = x.failed.map(function (t) { return REVIEW_TEST_NAMES[t] || t; }).join("; ");
@@ -910,6 +926,7 @@ async function rcRewrite(i, btn) {
     var r = await sb.rpc("admin_approve_definition", { p_key: res.data.key, p_term: x.term, p_definition: def });
     if (r.error) { am.textContent = "Couldn't approve: " + r.error.message; return; }
     var d = rcLoad(); if (d[x.id]) { d[x.id].fixed = true; rcSave(d); }
+    if (RC_APPROVED) RC_APPROVED[rcNorm(def)] = 1;
     am.textContent = "Approved. The library page updates at the next hourly sync.";
     bel("rc-ap-" + i).disabled = true;
   };

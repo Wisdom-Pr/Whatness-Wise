@@ -757,6 +757,7 @@ function batchSectionHtml() {
       '<label style="font-size:13px"><input type="checkbox" id="b-selall" /> Select all shown</label>' +
       '<button class="primary" id="b-sel-approve">Approve selected</button>' +
       '<button class="danger" id="b-sel-reject">Reject selected (keep current)</button>' +
+      '<button id="b-polish-held">Polish held ones</button>' +
       '<span id="b-selcount" style="font-size:12px;font-weight:600;color:#0B1D45"></span>' +
       '<span id="b-count" style="font-size:12px;color:#6b6b72"></span>' +
     '</div>' +
@@ -788,6 +789,7 @@ function wireBatch() {
   };
   bel("b-sel-approve").onclick = function () { setSelected("approved"); };
   bel("b-sel-reject").onclick = function () { setSelected("rejected"); };
+  bel("b-polish-held").onclick = polishHeld;
   bel("b-exp-stem").onclick = function () { exportColl("stem"); };
   bel("b-exp-bal").onclick = function () { exportColl("bal"); };
   bel("b-exp-hw").onclick = function () { exportColl("hw"); };
@@ -1229,6 +1231,34 @@ async function batchAct(b) {
     }
   }
   renderBatch();
+}
+
+// Re-run every held definition in the chosen collections with the checker's own notes.
+async function polishHeld() {
+  if (B.running) { alert("Pause the batch first."); return; }
+  var cs = bColls();
+  var held = B.order.filter(function (it) {
+    var row = B.rows[it.id];
+    return (!cs || cs.indexOf(it.coll) !== -1) && row && row.status === "done" && row.result && row.result.status === "under_review";
+  });
+  if (!held.length) { alert("No held definitions in " + bCollNames() + "."); return; }
+  if (!confirm("Polish " + held.length + " held definition(s) in " + bCollNames() + " with the checker's notes? About half a cent each.")) return;
+  B.running = true; bel("b-start").disabled = true; bel("b-pause").disabled = false;
+  var fixed = 0;
+  for (var i = 0; i < held.length && B.running; i++) {
+    var it = held[i], res = B.rows[it.id].result;
+    bel("b-line").textContent = "Polishing " + (i + 1) + " of " + held.length + ": “" + it.entry.term + "”…";
+    var out = await defineOne(it, true, (res.review && res.review.fix_instructions) || []);
+    if (out.kind === "capacity" || out.kind === "auth" || out.kind === "limit") { alert(stopMessage(out)); break; }
+    if (out.kind === "done" && out.result) {
+      out.result.autoPolished = true;
+      await saveOutcome(it, out); await autoApprove(it, out);
+      if (out.result.status === "verified") fixed++;
+    }
+    renderBatch();
+  }
+  B.running = false; bel("b-start").disabled = false; bel("b-pause").disabled = true;
+  bel("b-line").textContent = "Polished " + held.length + ": " + fixed + " now pass every check; the rest stay in Review for you.";
 }
 
 async function setSelected(status) {

@@ -736,6 +736,7 @@ function batchSectionHtml() {
   return '<h2>Batch define</h2><div class="panel" id="batch">' +
     '<p style="font-size:13px;margin-top:0">Sends every library term through WiseDefine\'s own engine, one by one. When the AI quota runs out it waits and carries on (keep this page open), or you press Start again another day — finished terms are remembered. Review the new definitions, then export the library files.</p>' +
     '<div class="cards" id="b-cards" style="margin-bottom:10px">Loading…</div>' +
+    '<details id="b-sum-box" style="margin-bottom:12px"><summary style="cursor:pointer;font-size:14px;font-weight:600">Collections summary: what is finished, what is live, what still needs credit</summary><div id="b-sum" style="margin-top:8px;overflow-x:auto"></div></details>' +
     '<div class="row" style="margin-bottom:6px">' +
       '<button class="primary" id="b-start">Start</button><button id="b-pause" disabled>Pause</button>' +
       '<label style="font-size:12px">Seconds between terms <input type="text" id="b-delay" value="13" style="width:50px" /></label>' +
@@ -1051,6 +1052,9 @@ async function loadBatch() {
       }
       if (c.list) break;  // new rounds have their list built in
     }
+    // How many definitions of this collection are live on the site right now.
+    B.pub = B.pub || {};
+    B.pub[c.key] = ((B.lib[c.key] && B.lib[c.key].entries) || []).filter(function (e) { return e && e.definition; }).length;
     if (c.list) {
       // Lay any published definitions over the full term list.
       var have = {};
@@ -1095,7 +1099,31 @@ function renderBatch() {
   bel("b-cards").innerHTML = cards.map(function (c) {
     return '<div class="card"><div class="n">' + esc(c[0]) + '</div><div class="l">' + esc(c[1]) + '</div></div>';
   }).join("");
+  renderBatchSummary();
   renderBatchList();
+}
+
+// One row per collection: words, approved, still to define, and whether it is live.
+function renderBatchSummary() {
+  var box = bel("b-sum"); if (!box) return;
+  var rows = BCOLLS.map(function (c) {
+    var n = { pending: 0, done: 0, approved: 0, rejected: 0, not_found: 0, failed: 0 }, total = 0;
+    B.order.forEach(function (it) { if (it.coll === c.key) { n[bStatus(it)]++; total++; } });
+    var live = (B.pub && B.pub[c.key]) || 0, left = n.pending + n.failed, todo, colr;
+    if (!live && n.approved) { todo = "Not live yet: " + n.approved + " approved can be published now"; colr = "#1a6b3a"; }
+    else if (live && n.approved > live) { todo = "Update: " + (n.approved - live) + " more approved than live"; colr = "#1a6b3a"; }
+    else if (left) { todo = "Needs credit: " + left + " to define"; colr = "#8a6d00"; }
+    else if (n.done) { todo = n.done + " to review"; colr = "#8a6d00"; }
+    else { todo = "Complete and live"; colr = "#444"; }
+    if (left && todo.indexOf("Needs credit") === -1) todo += " (" + left + " still to define)";
+    return { c: c, total: total, n: n, live: live, left: left, todo: todo, colr: colr };
+  });
+  rows.sort(function (x, y) { return (x.colr === "#1a6b3a" ? 0 : x.colr === "#8a6d00" ? 1 : 2) - (y.colr === "#1a6b3a" ? 0 : y.colr === "#8a6d00" ? 1 : 2); });
+  box.innerHTML = '<table><tr><th>Collection</th><th>Words</th><th>Approved</th><th>To review</th><th>Still to define</th><th>Live on site</th><th>What to do</th></tr>' +
+    rows.map(function (r) {
+      return '<tr><td>' + esc(r.c.label) + '</td><td>' + r.total + '</td><td>' + r.n.approved + '</td><td>' + r.n.done + '</td><td>' + r.left + '</td><td>' + (r.live ? r.live : "No") + '</td>' +
+        '<td style="font-size:13px;color:' + r.colr + ';font-weight:600">' + esc(r.todo) + '</td></tr>';
+    }).join("") + '</table><p style="font-size:12px;color:#444;margin:6px 0 0">Green: free wins, finished definitions waiting to be published. Yellow: needs AI credit or your review. To publish a collection, use its Download button below and send me the file.</p>';
 }
 
 function shownItems() {

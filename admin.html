@@ -740,6 +740,8 @@ function batchSectionHtml() {
     '<div class="row" style="margin-bottom:6px">' +
       '<button class="primary" id="b-start">Start</button><button id="b-pause" disabled>Pause</button>' +
       '<label style="font-size:12px">Seconds between terms <input type="text" id="b-delay" value="13" style="width:50px" /></label>' +
+      '<label style="font-size:12px">Stop after <input type="text" id="b-max" value="" placeholder="all" style="width:50px" /> terms</label>' +
+      '<span style="font-size:12px;color:#444">Start works only on the collection chosen in the Review list below (choose it first).</span>' +
       '<label style="font-size:12px"><input type="checkbox" id="b-wait" checked /> When the quota runs out, wait and retry every 30 min</label>' +
       '<label style="font-size:12px"><input type="checkbox" id="b-gemma" /> Also accept Gemma (last-resort model) answers</label>' +
     '</div>' +
@@ -1291,10 +1293,13 @@ async function saveOutcome(it, out) {
   return true;
 }
 
+// Only the collection chosen in the Review list ("All collections" = everything).
 function nextItem() {
-  var p = B.order.find(function (it) { return bStatus(it) === "pending"; });
+  var c = bel("b-coll").value;
+  var mine = function (it) { return c === "all" || it.coll === c; };
+  var p = B.order.find(function (it) { return mine(it) && bStatus(it) === "pending"; });
   if (p) return p;
-  return B.order.find(function (it) { return bStatus(it) === "failed" && (B.rows[it.id].attempts || 0) < 3; });
+  return B.order.find(function (it) { return mine(it) && bStatus(it) === "failed" && (B.rows[it.id].attempts || 0) < 3; });
 }
 
 function stopMessage(out) {
@@ -1313,11 +1318,15 @@ function batchPause() {
 
 async function batchStart() {
   if (B.running) return;
+  var collSel = bel("b-coll"), collName = collSel.options[collSel.selectedIndex].text;
+  if (collSel.value === "all" && !confirm("Start on ALL collections? Choose one collection in the Review list first if you want to control the spending.")) return;
+  var maxN = parseInt(bel("b-max").value, 10) || 0, doneN = 0;
   B.running = true;
   bel("b-start").disabled = true; bel("b-pause").disabled = false;
   while (B.running) {
+    if (maxN && doneN >= maxN) { batchPause(); bel("b-line").textContent = "Stopped after " + doneN + " terms, as set. Press Start to continue."; break; }
     var it = nextItem();
-    if (!it) { batchPause(); bel("b-line").textContent = "Every term has been through WiseDefine. Review them below, then export."; break; }
+    if (!it) { batchPause(); bel("b-line").textContent = "Every term in " + collName + " has been through WiseDefine. Review them below, then export."; break; }
     bel("b-line").textContent = "Defining “" + it.entry.term + "”…";
     var out = await defineOne(it, false);
     if (!B.running) break;
@@ -1333,6 +1342,7 @@ async function batchStart() {
     }
     if (out.kind === "auth" || out.kind === "limit") { batchPause(); bel("b-line").textContent = stopMessage(out); break; }
     await saveOutcome(it, out);
+    doneN++;
     renderBatch();
     var wait = Math.max(2, Number(bel("b-delay").value) || 13) * 1000, end = Date.now() + wait;
     while (B.running && Date.now() < end) await bsleep(500);

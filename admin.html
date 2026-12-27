@@ -6,7 +6,8 @@
 <meta name="robots" content="noindex, nofollow" />
 <title>WiseDefine — Admin</title>
 <link rel="icon" href="favicon.ico" />
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<!-- Supabase library served from our own site (pinned 2.120.1), so a slow or blocked CDN or a new release cannot stop sign-in. -->
+<script src="vendor/supabase-js-2.120.1.js"></script>
 <style>
   :root { --paper:#F7F4EC; --ink:#14161C; --navy:#0B1D45; --red:#A6363C; --green:#3C6E4F; --muted:#6b6b72; --line:#dcd8cc; }
   * { box-sizing: border-box; }
@@ -61,7 +62,10 @@
 <script>
 var SUPABASE_URL = "https://lzglfqvqoajjkvsmljjy.supabase.co";
 var SUPABASE_ANON_KEY = "sb_publishable_s5eanQJElKHGjxakr_FeaA_xoDGa_xj";
-var sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+if (!window.supabase) {
+  document.getElementById("gate").innerHTML = 'The sign-in library did not load. Check your internet connection, then press Ctrl+F5.';
+}
+var sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 var app = document.getElementById("app");
 
 function esc(t) { return String(t == null ? "" : t).replace(/[&<>"']/g, function (c) { return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]; }); }
@@ -1501,7 +1505,7 @@ async function licAct(b) {
   loadLicenses();
 }
 
-start();
+if (sb) start();
 </script>
 </body>
 </html>

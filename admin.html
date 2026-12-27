@@ -1246,6 +1246,13 @@ async function sha256Hex(text) {
 }
 
 // One term through the real engine. fresh = forget the saved result first.
+// The other terms of the same group in the same collection, so the writer can use them as
+// known words and keep a family (such as the anatomical planes) in one pattern.
+function bSiblings(it) {
+  var dom = it.entry.domain || it.entry.field || "";
+  return B.order.filter(function (o) { return o.coll === it.coll && o.id !== it.id && (o.entry.domain || o.entry.field || "") === dom; })
+    .map(function (o) { return o.entry.term; }).slice(0, 30);
+}
 async function defineOne(it, fresh) {
   try {
     var s = await sb.auth.getSession();
@@ -1254,7 +1261,7 @@ async function defineOne(it, fresh) {
     var resp = await fetch(SUPABASE_URL + "/functions/v1/filter-definition", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok },
-      body: JSON.stringify({ mode: "lookup", term: it.entry.term, fresh: !!fresh })
+      body: JSON.stringify({ mode: "lookup", term: it.entry.term, fresh: !!fresh, siblings: bSiblings(it) })
     });
     var text = await resp.text(), data = null;
     try { data = JSON.parse(text); } catch (e) {}

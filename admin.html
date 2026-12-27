@@ -743,6 +743,8 @@ function batchSectionHtml() {
       '<label style="font-size:12px">Stop after <input type="text" id="b-max" value="" placeholder="all" style="width:50px" /> terms</label>' +
       '<span style="font-size:12px;color:#444">Start works only on the collection chosen in the Review list below (choose it first).</span>' +
       '<label style="font-size:12px"><input type="checkbox" id="b-wait" checked /> When the quota runs out, wait and retry every 30 min</label>' +
+      '<label style="font-size:12px"><input type="checkbox" id="b-polish" checked /> Polish held definitions automatically (one more attempt with the checker\'s notes)</label>' +
+      '<label style="font-size:12px"><input type="checkbox" id="b-auto" /> Approve automatically when it passes every check</label>' +
       '<label style="font-size:12px"><input type="checkbox" id="b-gemma" /> Also accept Gemma (last-resort model) answers</label>' +
     '</div>' +
     '<div class="msgline" id="b-line"></div>' +
@@ -769,6 +771,11 @@ function batchSectionHtml() {
 
 function wireBatch() {
   bel("b-start").onclick = batchStart;
+  ["b-polish", "b-auto"].forEach(function (id) {
+    var el = bel(id); if (!el) return;
+    try { var v = localStorage.getItem("wd-" + id); if (v !== null) el.checked = v === "1"; } catch (e) {}
+    el.onchange = function () { try { localStorage.setItem("wd-" + id, el.checked ? "1" : "0"); } catch (e) {} };
+  });
   bel("b-pause").onclick = batchPause;
   bel("b-filter").onchange = function () { B.shown = 40; renderBatchList(); };
   bel("b-coll").onchange = function () { B.shown = 40; renderBatchList(); };
@@ -1150,7 +1157,7 @@ function renderBatchList() {
     var tags = '<span class="tag">' + esc(BSHORT[it.coll] || it.coll) + '</span><span class="tag">' + esc(e.domain) + '</span>' +
       '<span class="tag ' + (st === "approved" ? "new" : st === "failed" || st === "not_found" ? "filtered" : "") + '">' + esc(st.replace("_", " ").replace("done", "to review")) + '</span>' +
       (row && row.model ? '<span class="tag">' + esc(row.model) + '</span>' : '') + (row && row.cached ? '<span class="tag">saved result</span>' : '') +
-      (bHeld(row) ? '<span class="tag filtered">' + (res.status === "unchecked" ? 'not checked' : 'held by checker') + '</span>' : (res && res.status ? '<span class="tag new">passed every check</span>' : ''));
+      (bHeld(row) ? '<span class="tag filtered">' + (res.status === "unchecked" ? 'not checked' : 'held by checker') + '</span>' : (res && res.status ? '<span class="tag new">passed every check</span>' : '')) + (res && res.autoPolished ? ' <span class="tag">auto-polished</span>' : '');
     B.sel = B.sel || {};
     var pick = (res && res.definition && st !== "pending") ? '<input type="checkbox" class="b-pick" data-id="' + esc(it.id) + '"' + (B.sel[it.id] ? ' checked' : '') + ' style="margin-right:8px;transform:scale(1.2)" />' : '';
     var html = '<div class="fb"><div class="meta">' + pick + '<strong style="font-size:15px;color:#14161C">' + esc(e.term) + '</strong> &nbsp;' + tags + '</div>';
@@ -1199,11 +1206,12 @@ async function batchAct(b) {
   else if (a === "regen") {
     if (B.running) { alert("Pause the batch first."); return; }
     b.disabled = true; b.textContent = "Asking WiseDefine…";
-    var out = await defineOne(it, bStatus(it) !== "pending");
+    var out = await defineWithPolish(it, bStatus(it) !== "pending");
     if (out.kind === "capacity" || out.kind === "auth" || out.kind === "limit") {
       alert(stopMessage(out));
     } else {
       await saveOutcome(it, out);
+      await autoApprove(it, out);
     }
   }
   renderBatch();
@@ -1253,7 +1261,7 @@ function bSiblings(it) {
   return B.order.filter(function (o) { return o.coll === it.coll && o.id !== it.id && (o.entry.domain || o.entry.field || "") === dom; })
     .map(function (o) { return o.entry.term; }).slice(0, 30);
 }
-async function defineOne(it, fresh) {
+async function defineOne(it, fresh, hints) {
   try {
     var s = await sb.auth.getSession();
     var tok = s.data && s.data.session && s.data.session.access_token;
@@ -1261,7 +1269,7 @@ async function defineOne(it, fresh) {
     var resp = await fetch(SUPABASE_URL + "/functions/v1/filter-definition", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok },
-      body: JSON.stringify({ mode: "lookup", term: it.entry.term, fresh: !!fresh, siblings: bSiblings(it) })
+      body: JSON.stringify({ mode: "lookup", term: it.entry.term, fresh: !!fresh, siblings: bSiblings(it), hints: hints || [] })
     });
     var text = await resp.text(), data = null;
     try { data = JSON.parse(text); } catch (e) {}
@@ -1284,6 +1292,26 @@ async function defineOne(it, fresh) {
   } catch (e) {
     return { kind: "failed", error: String((e && e.message) || e) };
   }
+}
+
+// Define a term; if the checker holds it, try once more with the checker's own notes.
+async function defineWithPolish(it, fresh) {
+  var out = await defineOne(it, fresh);
+  var res = out.result;
+  if (out.kind !== "done" || !res || res.status !== "under_review" || !bel("b-polish").checked) return out;
+  var notes = (res.review && res.review.fix_instructions) || [];
+  if (!notes.length) return out;
+  bel("b-line").textContent = "Polishing “" + it.entry.term + "” with the checker's notes…";
+  var again = await defineOne(it, true, notes);
+  if (again.kind !== "done" || !again.result) return out;
+  var f1 = ((res.review && res.review.failed) || []).length, f2 = ((again.result.review && again.result.review.failed) || []).length;
+  var pick = (again.result.status === "verified" || f2 <= f1) ? again : out;
+  pick.result.autoPolished = true;
+  return pick;
+}
+// After saving: approve it straight away when it passed every check and the box is ticked.
+async function autoApprove(it, out) {
+  if (bel("b-auto").checked && out.kind === "done" && out.result && out.result.status === "verified") await setRowStatus(it.id, "approved");
 }
 
 async function saveOutcome(it, out) {
@@ -1335,7 +1363,7 @@ async function batchStart() {
     var it = nextItem();
     if (!it) { batchPause(); bel("b-line").textContent = "Every term in " + collName + " has been through WiseDefine. Review them below, then export."; break; }
     bel("b-line").textContent = "Defining “" + it.entry.term + "”…";
-    var out = await defineOne(it, false);
+    var out = await defineWithPolish(it, false);
     if (!B.running) break;
     if (out.kind === "capacity") {
       if (!bel("b-wait").checked) { batchPause(); bel("b-line").textContent = stopMessage(out) + " Press Start later — Gemini's daily quota resets around 10–11 am Ethiopia time."; break; }
@@ -1349,6 +1377,7 @@ async function batchStart() {
     }
     if (out.kind === "auth" || out.kind === "limit") { batchPause(); bel("b-line").textContent = stopMessage(out); break; }
     await saveOutcome(it, out);
+    await autoApprove(it, out);
     doneN++;
     renderBatch();
     var wait = Math.max(2, Number(bel("b-delay").value) || 13) * 1000, end = Date.now() + wait;

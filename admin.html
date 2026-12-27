@@ -69,8 +69,23 @@ function fmt(ts) { try { return new Date(ts).toLocaleString(); } catch (e) { ret
 
 var state = { statusFilter: "inbox", typeFilter: "all" };
 
+// If the sign-in check hangs (Supabase slow, or another WiseDefine tab holding the
+// sign-in lock), stop waiting after 15 s and offer a way out instead of a blank page.
+function gateStuck() {
+  app.innerHTML = '<div class="notice">The sign-in check is taking too long. Supabase may be slow, or another WiseDefine tab may be holding the sign-in.<br><br>' +
+    '1. Close every other WiseDefine tab, then press Try again.<br>2. If that does not help, press Sign in again.<br><br>' +
+    '<button class="dark" id="gate-retry">Try again</button> <button id="gate-reset">Sign in again</button></div>';
+  document.getElementById("gate-retry").onclick = function () { location.reload(); };
+  document.getElementById("gate-reset").onclick = function () {
+    try { Object.keys(localStorage).forEach(function (k) { if (/^sb-/.test(k)) localStorage.removeItem(k); }); } catch (e) {}
+    location.href = "./";
+  };
+}
 async function start() {
-  var s = await sb.auth.getSession();
+  var timer = setTimeout(gateStuck, 15000);
+  var s;
+  try { s = await sb.auth.getSession(); } finally { clearTimeout(timer); }
+  if (!document.getElementById("gate")) return; // the stuck notice is already showing
   var user = s.data && s.data.session && s.data.session.user;
   if (!user) {
     app.innerHTML = '<div class="notice">Please sign in on <a href="./">WiseDefine</a> with your admin account, then come back to this page.</div>';
@@ -80,7 +95,10 @@ async function start() {
   var so = document.getElementById("signout");
   so.style.display = "inline-block";
   so.onclick = async function () { await sb.auth.signOut(); location.href = "./"; };
+  var t2 = setTimeout(gateStuck, 20000);
   var adm = await sb.rpc("is_admin");
+  clearTimeout(t2);
+  if (!document.getElementById("gate")) return;
   if (adm.error || adm.data !== true) {
     app.innerHTML = '<div class="notice">This page is private. You are signed in as <strong>' + esc(user.email) + '</strong>, which is not an admin account.<br><br><button class="dark" id="switch-acc">Sign out and switch account</button></div>';
     document.getElementById("switch-acc").onclick = async function () { await sb.auth.signOut(); location.href = "./"; };

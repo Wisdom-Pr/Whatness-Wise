@@ -1300,6 +1300,7 @@ async function sha256Hex(text) {
 // One term through the real engine. fresh = forget the saved result first.
 // The other terms of the same group in the same collection, so the writer can use them as
 // known words and keep a family (such as the anatomical planes) in one pattern.
+function bField(it) { var c = BCOLLS.find(function (x) { return x.key === it.coll; }); return c ? c.label : ""; }
 function bSiblings(it) {
   var dom = it.entry.domain || it.entry.field || "";
   return B.order.filter(function (o) { return o.coll === it.coll && o.id !== it.id && (o.entry.domain || o.entry.field || "") === dom; })
@@ -1313,7 +1314,7 @@ async function defineOne(it, fresh, hints) {
     var resp = await fetch(SUPABASE_URL + "/functions/v1/filter-definition", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok },
-      body: JSON.stringify({ mode: "lookup", term: it.entry.term, fresh: !!fresh, siblings: bSiblings(it), hints: hints || [] })
+      body: JSON.stringify({ mode: "lookup", term: it.entry.term, fresh: !!fresh, siblings: bSiblings(it), hints: hints || [], field: bField(it) })
     });
     var text = await resp.text(), data = null;
     try { data = JSON.parse(text); } catch (e) {}

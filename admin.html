@@ -340,6 +340,16 @@ async function approveSelected() {
   setTimeout(function () { loadReview(); loadApproved(); loadDefs(); }, 800);
 }
 
+// If the held word belongs to a batch collection, send its field and sibling terms too,
+// so the reader level and the family rule apply (same as in Batch define).
+function rvContext(term, body) {
+  try {
+    var t = term.toLowerCase();
+    var it = (B.order || []).find(function (o) { return String(o.entry.term).toLowerCase() === t; });
+    if (it) { body.field = bField(it); body.siblings = bSiblings(it); }
+  } catch (e) {}
+  return body;
+}
 // Give every held definition one more attempt with the checker's own notes.
 async function polishReviewHeld() {
   var msg = document.getElementById("rv-bulk-msg");
@@ -357,7 +367,7 @@ async function polishReviewHeld() {
     try {
       var resp = await fetch(SUPABASE_URL + "/functions/v1/filter-definition", {
         method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok },
-        body: JSON.stringify({ mode: "lookup", term: term, fresh: true, hints: notes })
+        body: JSON.stringify(rvContext(term, { mode: "lookup", term: term, fresh: true, hints: notes }))
       });
       var d = await resp.json();
       if (!resp.ok) { failed++; if (resp.status === 429 || resp.status === 401) break; continue; }

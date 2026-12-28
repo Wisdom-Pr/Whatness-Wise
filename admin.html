@@ -111,6 +111,7 @@ async function start() {
   renderShell();
   (function () {
     var all = document.getElementById("rv-all"), bulk = document.getElementById("rv-bulk");
+  document.getElementById("rv-polish").onclick = polishReviewHeld;
     if (all) all.onchange = function () { document.querySelectorAll(".rv-pick").forEach(function (c) { c.checked = all.checked; }); };
     if (bulk) bulk.onclick = approveSelected;
   })();
@@ -137,7 +138,7 @@ function renderShell() {
       '<label style="font-size:12px">Seconds between words <input type="text" id="wl-delay" value="3" style="width:40px" /></label>' +
       '<span class="msgline" id="wl-line"></span></div>' +
       '<div id="wl-list" style="margin-top:8px;font-size:13px"></div></div>' +
-    '<h2>Held for review</h2><div class="panel"><p style="font-size:13px;margin-top:0">Definitions the reviewer held back. Correct the wording if needed, check the term, then Approve. Approved definitions always win, even after filter updates.</p><div class="row" style="margin-bottom:8px"><button id="rv-refresh">Refresh</button><label style="font-size:13px"><input type="checkbox" id="rv-all" /> Select all</label><button class="primary" id="rv-bulk">Approve selected</button><span id="rv-count" style="font-size:12px;color:#6b6b72"></span><span class="msgline" id="rv-bulk-msg"></span></div><div id="review">Loading…</div></div>' +
+    '<h2>Held for review</h2><div class="panel"><p style="font-size:13px;margin-top:0">Definitions the reviewer held back. Correct the wording if needed, check the term, then Approve. Approved definitions always win, even after filter updates.</p><div class="row" style="margin-bottom:8px"><button id="rv-refresh">Refresh</button><label style="font-size:13px"><input type="checkbox" id="rv-all" /> Select all</label><button class="primary" id="rv-bulk">Approve selected</button><button id="rv-polish">Polish held ones</button><span id="rv-count" style="font-size:12px;color:#6b6b72"></span><span class="msgline" id="rv-bulk-msg"></span></div><div id="review">Loading…</div></div>' +
     '<h2>Approved definitions</h2><div class="panel"><p style="font-size:13px;margin-top:0">Definitions you approved. These always win. Open one to edit the definition and its breakdown, or remove the approval so the filter defines the term again.</p><div class="row" style="margin-bottom:8px"><input type="text" id="ap-q" placeholder="search term" /><span id="ap-count" style="font-size:12px;color:#6b6b72"></span></div><div id="approved">Loading…</div></div>' +
     '<h2>Saved definitions</h2><div class="panel"><div class="row" style="margin-bottom:8px"><input type="text" id="def-q" placeholder="search text" /><span id="def-count" style="font-size:12px;color:#6b6b72"></span></div><div id="defs">Loading…</div></div>' +
     batchSectionHtml() +
@@ -337,6 +338,36 @@ async function approveSelected() {
   }
   msg.textContent = done + " approved" + (failed ? ", " + failed + " not approved (" + lastError + ")" : "") + ".";
   setTimeout(function () { loadReview(); loadApproved(); loadDefs(); }, 800);
+}
+
+// Give every held definition one more attempt with the checker's own notes.
+async function polishReviewHeld() {
+  var msg = document.getElementById("rv-bulk-msg");
+  var rows = reviewRows.slice();
+  if (!rows.length) { msg.textContent = "Nothing held."; return; }
+  if (!confirm("Polish " + rows.length + " held definition(s) with the checker's notes? About half a cent each.")) return;
+  var s = await sb.auth.getSession(), tok = s.data && s.data.session && s.data.session.access_token;
+  if (!tok) { msg.textContent = "Please sign in again."; return; }
+  var passed = 0, still = 0, failed = 0;
+  for (var k = 0; k < rows.length; k++) {
+    var row = rows[k], ans = row.answer || {}, term = (ans.term || guessTerm(ans) || "").trim();
+    var notes = (ans.review && ans.review.fix_instructions) || [];
+    if (!term) { failed++; continue; }
+    msg.textContent = "Polishing " + (k + 1) + " of " + rows.length + ": “" + term + "”…";
+    try {
+      var resp = await fetch(SUPABASE_URL + "/functions/v1/filter-definition", {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok },
+        body: JSON.stringify({ mode: "lookup", term: term, fresh: true, hints: notes })
+      });
+      var d = await resp.json();
+      if (!resp.ok) { failed++; if (resp.status === 429 || resp.status === 401) break; continue; }
+      if (d.status === "verified") passed++; else still++;
+      // The old held copy was saved under another key (for example from a batch): remove it.
+      if (d.key && d.key !== row.key) await sb.rpc("admin_delete_definition", { p_key: row.key });
+    } catch (e) { failed++; }
+  }
+  msg.textContent = "Polished " + rows.length + ": " + passed + " now pass every check" + (still ? ", " + still + " still held for you" : "") + (failed ? ", " + failed + " could not be redone" : "") + ".";
+  setTimeout(function () { loadReview(); loadDefs(); }, 800);
 }
 
 function renderReview() {

@@ -1232,6 +1232,8 @@ function renderBatchList() {
     if (bHeld(row)) html += '<div style="font-size:12px;color:#8a6d1a;margin-bottom:6px"><strong>Why held:</strong> ' +
       (bFailed.length ? esc([].concat(bFailed).map(function (t) { return (typeof REVIEW_TEST_NAMES !== "undefined" && REVIEW_TEST_NAMES[t]) || t; }).join("; ")) : (res.status === "unchecked" ? "this result came from the saved store, so the checker's notes were not kept" : "the checker gave no reason (older result)")) +
       (bFix.length ? '<br><strong>Checker asked for:</strong> ' + esc([].concat(bFix).join(" ")) : '') + '</div>';
+    var bSug = (res && res.review && res.review.suggestions) || [];
+    if (!bHeld(row) && bSug.length) html += '<div style="font-size:12px;color:#555;margin-bottom:6px"><strong>Minor suggestions (did not hold it):</strong> ' + esc([].concat(bSug).join(" ")) + '</div>';
     if (row && row.error) html += '<div style="font-size:12px;color:#A6363C;margin-bottom:6px">' + esc(row.error) + '</div>';
     html += '<div class="row">';
     if (st === "done" || st === "rejected") html += '<button class="primary" data-ba="approve" data-id="' + esc(it.id) + '">Approve</button>';

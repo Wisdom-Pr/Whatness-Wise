@@ -634,30 +634,77 @@
     });
   }
 
-  // --- Custom "Install App" button, using the native browser install prompt
-  // where supported (Chrome/Edge on desktop and Android). Browsers that don't
-  // support this event (Firefox, Safari) simply never show the button, and
-  // users there still use the manual Add to Home Screen / Install menu option.
+  // --- "Install WiseDefine" logo button, shown on every browser until the app is installed.
+  // Chrome, Edge, Samsung Internet and Opera: one tap opens the browser's own install window
+  // (the beforeinstallprompt event, allowed after a tap). Safari and Firefox do not let a site
+  // open that window, so the button shows short steps instead.
   var deferredInstallPrompt = null;
-  var installBtn = document.getElementById("install-app-btn");
-
+  var oldBtn = document.getElementById("install-app-btn");
+  if (oldBtn) oldBtn.style.display = "none";
+  function wdInstalled() {
+    try { if (localStorage.getItem("wd_installed") === "1") return true; } catch (e) {}
+    return (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone === true;
+  }
+  var st = document.createElement("style");
+  st.textContent =
+    "#wd-install{position:fixed;left:16px;bottom:16px;z-index:9000;display:flex;align-items:center;gap:8px;" +
+    "background:#14161C;color:#F7F4EC;border:none;border-radius:28px;padding:6px 14px 6px 6px;cursor:pointer;" +
+    "font:600 13px ui-sans-serif,system-ui;box-shadow:0 2px 10px rgba(0,0,0,.25)}" +
+    "#wd-install img{width:36px;height:36px;border-radius:50%;background:#F7F4EC}" +
+    "@media (min-width:1100px){#wd-install{left:28px;bottom:auto;top:50%;transform:translateY(-50%);flex-direction:column;" +
+    "border-radius:14px;padding:14px 12px;gap:8px;width:110px;text-align:center}#wd-install img{width:64px;height:64px}}" +
+    "@media (max-width:420px){#wd-install span{display:none}#wd-install{padding:6px}}" +
+    "#wd-install-help{position:fixed;inset:0;z-index:9500;background:rgba(20,22,28,.55);display:none;align-items:center;justify-content:center;padding:16px}" +
+    "#wd-install-help .box{background:#F7F4EC;color:#14161C;border-radius:8px;max-width:380px;padding:20px;font:14px/1.55 ui-sans-serif,system-ui}" +
+    "#wd-install-help h3{margin:0 0 10px;font:700 18px ui-serif,Georgia,serif}#wd-install-help ol{padding-left:20px;margin:8px 0}" +
+    "#wd-install-help button{margin-top:10px;background:#14161C;color:#F7F4EC;border:none;border-radius:4px;padding:8px 14px;font-weight:600;cursor:pointer}";
+  document.head.appendChild(st);
+  var btn = document.createElement("button");
+  btn.id = "wd-install"; btn.type = "button"; btn.title = "Install WiseDefine on this device";
+  btn.innerHTML = '<img src="icon-192.png" alt="" /><span>Install WiseDefine</span>';
+  var help = document.createElement("div");
+  help.id = "wd-install-help";
+  help.innerHTML = '<div class="box" role="dialog" aria-label="Install WiseDefine"><h3>Install WiseDefine</h3><div id="wd-install-steps"></div><button type="button" id="wd-install-close">OK</button></div>';
+  function showSteps() {
+    var ua = navigator.userAgent || "";
+    var ios = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && "ontouchend" in document);
+    var firefox = /Firefox|FxiOS/i.test(ua);
+    var android = /Android/i.test(ua);
+    var html;
+    if (ios) html = "<ol><li>Tap the <strong>Share</strong> button (the square with an arrow pointing up).</li><li>Scroll down and tap <strong>Add to Home Screen</strong>.</li><li>Tap <strong>Add</strong>. WiseDefine now opens from your home screen like an app.</li></ol>";
+    else if (firefox && android) html = "<ol><li>Tap the <strong>menu</strong> (three dots).</li><li>Tap <strong>Install</strong> or <strong>Add to Home screen</strong>.</li><li>Confirm. WiseDefine now opens from your home screen like an app.</li></ol>";
+    else if (firefox) html = "<p>Firefox on computers cannot install web apps. Open <strong>wisedefine.wisdompro.tech</strong> in <strong>Chrome</strong> or <strong>Edge</strong> and press this button there, or simply bookmark this page.</p>";
+    else if (android) html = "<ol><li>Tap the browser <strong>menu</strong> (three dots).</li><li>Tap <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li><li>Confirm. WiseDefine now opens from your home screen like an app.</li></ol>";
+    else html = "<ol><li>Look for the <strong>install icon</strong> at the right end of the address bar, or open the browser <strong>menu</strong>.</li><li>Choose <strong>Install WiseDefine</strong> (or Apps, then Install this site as an app).</li><li>Confirm. WiseDefine opens in its own window.</li></ol>";
+    document.getElementById("wd-install-steps").innerHTML = html;
+    help.style.display = "flex";
+  }
+  function place() {
+    if (!document.body) return;
+    document.body.appendChild(btn); document.body.appendChild(help);
+    document.getElementById("wd-install-close").onclick = function () { help.style.display = "none"; };
+    help.addEventListener("click", function (e) { if (e.target === help) help.style.display = "none"; });
+    if (wdInstalled()) btn.style.display = "none";
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", place); else place();
   window.addEventListener("beforeinstallprompt", function (e) {
     e.preventDefault();
     deferredInstallPrompt = e;
-    installBtn.style.display = "inline-block";
+    if (!wdInstalled()) btn.style.display = "";
   });
-
-  installBtn.addEventListener("click", function () {
-    if (!deferredInstallPrompt) return;
-    deferredInstallPrompt.prompt();
-    deferredInstallPrompt.userChoice.finally(function () {
-      deferredInstallPrompt = null;
-      installBtn.style.display = "none";
-    });
+  btn.addEventListener("click", function () {
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      deferredInstallPrompt.userChoice.then(function (c) {
+        if (c && c.outcome === "accepted") { btn.style.display = "none"; try { localStorage.setItem("wd_installed", "1"); } catch (e) {} }
+      }).finally(function () { deferredInstallPrompt = null; });
+    } else {
+      showSteps();
+    }
   });
-
   window.addEventListener("appinstalled", function () {
-    installBtn.style.display = "none";
+    btn.style.display = "none";
+    try { localStorage.setItem("wd_installed", "1"); } catch (e) {}
   });
 </script>
 

@@ -685,6 +685,9 @@
   window.addEventListener("beforeinstallprompt", function (e) {
     e.preventDefault();
     deferredInstallPrompt = e;
+    // The browser offers installing again, so the app is not installed (for example it was removed): show the button.
+    try { localStorage.removeItem("wd_installed"); } catch (x) {}
+    var t = document.getElementById("wd-install-tab"); if (t) t.style.display = "inline-flex";
   });
   window.wdInstallClick = function () {
     if (deferredInstallPrompt) {

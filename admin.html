@@ -1375,15 +1375,21 @@ async function defineWithPolish(it, fresh) {
   var out = await defineOne(it, fresh);
   var res = out.result;
   if (out.kind !== "done" || !res || res.status !== "under_review" || !bel("b-polish").checked) return out;
-  var notes = (res.review && res.review.fix_instructions) || [];
-  if (!notes.length) return out;
-  bel("b-line").textContent = "Polishing “" + it.entry.term + "” with the checker's notes…";
-  var again = await defineOne(it, true, notes);
-  if (again.kind !== "done" || !again.result) return out;
-  var f1 = ((res.review && res.review.failed) || []).length, f2 = ((again.result.review && again.result.review.failed) || []).length;
-  var pick = (again.result.status === "verified" || f2 <= f1) ? again : out;
-  pick.result.autoPolished = true;
-  return pick;
+  // Up to two polish attempts, each with the latest checker's notes; keep the best result.
+  var best = out;
+  for (var round = 1; round <= 2; round++) {
+    var cur = best.result;
+    var notes = (cur.review && cur.review.fix_instructions) || [];
+    if (!notes.length) break;
+    bel("b-line").textContent = "Polishing “" + it.entry.term + "” with the checker's notes (attempt " + round + " of 2)…";
+    var again = await defineOne(it, true, notes);
+    if (again.kind !== "done" || !again.result) break;
+    var f1 = ((cur.review && cur.review.failed) || []).length, f2 = ((again.result.review && again.result.review.failed) || []).length;
+    if (again.result.status === "verified" || f2 <= f1) best = again;
+    if (best.result.status === "verified") break;
+  }
+  best.result.autoPolished = true;
+  return best;
 }
 // After saving: approve it straight away when it passed every check and the box is ticked.
 async function autoApprove(it, out) {

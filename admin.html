@@ -1432,7 +1432,9 @@ async function saveOutcome(it, out) {
 
 // Only the collection chosen in the Review list ("All collections" = everything).
 function nextItem() {
-  var cs = bColls() || [null];
+  // Use the collections chosen when Start was pressed, so browsing the Review list during a run
+  // does not change (or end) the run.
+  var cs = B.runColls || bColls() || [null];
   for (var i = 0; i < cs.length; i++) {      // finish each chosen collection in the order clicked
     var mine = function (it) { return cs[i] === null || it.coll === cs[i]; };
     var p = B.order.find(function (it) { return mine(it) && bStatus(it) === "pending"; });
@@ -1454,7 +1456,7 @@ function stopMessage(out) {
     : "The AI quota is used up for now.";
 }
 
-function batchPause() {
+function batchPause() { B.runColls = null;
   B.running = false;
   bel("b-start").disabled = false; bel("b-pause").disabled = true;
   bel("b-line").textContent = "Paused. Press Start to continue.";
@@ -1463,6 +1465,7 @@ function batchPause() {
 async function batchStart() {
   if (B.running) return;
   var collName = bCollNames();
+  B.runColls = bColls() || [null];
   if (!bColls() && !confirm("Start on ALL collections? Choose collections in the Review list first (hold Ctrl for several) if you want to control the spending.")) return;
   bel("b-line").textContent = "Working on: " + collName + ".";
   var maxN = parseInt(bel("b-max").value, 10) || 0, doneN = 0;

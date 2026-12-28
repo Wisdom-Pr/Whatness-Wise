@@ -88,7 +88,7 @@ function gateStuck() {
 async function start() {
   var timer = setTimeout(gateStuck, 15000);
   var s;
-  try { s = await sb.auth.getSession(); } finally { clearTimeout(timer); }
+  try { s = await wdTimeout(sb.auth.getSession(), 15000, "sign-in check"); } catch (e) { clearTimeout(timer); gateStuck(); return; } finally { clearTimeout(timer); }
   if (!document.getElementById("gate")) return; // the stuck notice is already showing
   var user = s.data && s.data.session && s.data.session.user;
   if (!user) {
@@ -241,10 +241,10 @@ function wlLabel(kind) {
 }
 async function wordListOne(term) {
   try {
-    var s = await sb.auth.getSession();
+    var s = await wdTimeout(sb.auth.getSession(), 15000, "sign-in check");
     var tok = s.data && s.data.session && s.data.session.access_token;
     if (!tok) return { kind: "auth" };
-    var resp = await fetch(SUPABASE_URL + "/functions/v1/filter-definition", {
+    var resp = await fetch(SUPABASE_URL + "/functions/v1/filter-definition", { signal: AbortSignal.timeout(120000),
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok },
       body: JSON.stringify({ mode: "lookup", term: term })
@@ -356,7 +356,8 @@ async function polishReviewHeld() {
   var rows = reviewRows.slice();
   if (!rows.length) { msg.textContent = "Nothing held."; return; }
   if (!confirm("Polish " + rows.length + " held definition(s) with the checker's notes? About half a cent each.")) return;
-  var s = await sb.auth.getSession(), tok = s.data && s.data.session && s.data.session.access_token;
+  var s; try { s = await wdTimeout(sb.auth.getSession(), 15000, "sign-in check"); } catch (e) { msg.textContent = "The sign-in check is not answering. Close other WiseDefine tabs and press Ctrl+F5."; return; }
+  var tok = s.data && s.data.session && s.data.session.access_token;
   if (!tok) { msg.textContent = "Please sign in again."; return; }
   var passed = 0, still = 0, failed = 0;
   for (var k = 0; k < rows.length; k++) {
@@ -365,7 +366,7 @@ async function polishReviewHeld() {
     if (!term) { failed++; continue; }
     msg.textContent = "Polishing " + (k + 1) + " of " + rows.length + ": “" + term + "”…";
     try {
-      var resp = await fetch(SUPABASE_URL + "/functions/v1/filter-definition", {
+      var resp = await fetch(SUPABASE_URL + "/functions/v1/filter-definition", { signal: AbortSignal.timeout(120000),
         method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok },
         body: JSON.stringify(rvContext(term, { mode: "lookup", term: term, fresh: true, hints: notes }))
       });
@@ -904,12 +905,15 @@ async function rcEntries() {
   return all;
 }
 async function rcCall(body) {
-  var s = await sb.auth.getSession();
+  var s; try { s = await wdTimeout(sb.auth.getSession(), 15000, "sign-in check"); } catch (e) { return { status: 0, text: "sign-in check timed out" }; }
   var tok = s.data && s.data.session && s.data.session.access_token;
   if (!tok) return { auth: true };
-  var resp = await fetch(SUPABASE_URL + "/functions/v1/filter-definition", {
-    method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok }, body: JSON.stringify(body)
-  });
+  var resp;
+  try {
+    resp = await fetch(SUPABASE_URL + "/functions/v1/filter-definition", { signal: AbortSignal.timeout(120000),
+      method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok }, body: JSON.stringify(body)
+    });
+  } catch (e) { return { status: 0, text: String(e) }; }
   var text = await resp.text(), data = null;
   try { data = JSON.parse(text); } catch (e) {}
   return { status: resp.status, data: data, text: text };
@@ -1349,12 +1353,16 @@ function bSiblings(it) {
   return B.order.filter(function (o) { return o.coll === it.coll && o.id !== it.id && (o.entry.domain || o.entry.field || "") === dom; })
     .map(function (o) { return o.entry.term; }).slice(0, 30);
 }
+// Never wait forever: the sign-in check and each AI request give up after a while.
+function wdTimeout(p, ms, what) {
+  return Promise.race([p, new Promise(function (_, rej) { setTimeout(function () { rej(new Error((what || "request") + " timed out")); }, ms); })]);
+}
 async function defineOne(it, fresh, hints) {
   try {
-    var s = await sb.auth.getSession();
+    var s = await wdTimeout(sb.auth.getSession(), 15000, "sign-in check");
     var tok = s.data && s.data.session && s.data.session.access_token;
     if (!tok) return { kind: "auth" };
-    var resp = await fetch(SUPABASE_URL + "/functions/v1/filter-definition", {
+    var resp = await fetch(SUPABASE_URL + "/functions/v1/filter-definition", { signal: AbortSignal.timeout(120000),
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok },
       body: JSON.stringify({ mode: "lookup", term: it.entry.term, fresh: !!fresh, siblings: bSiblings(it), hints: hints || [], field: bField(it) })

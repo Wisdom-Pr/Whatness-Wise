@@ -1358,16 +1358,38 @@ function bSiblings(it) {
 function wdTimeout(p, ms, what) {
   return Promise.race([p, new Promise(function (_, rej) { setTimeout(function () { rej(new Error((what || "request") + " timed out")); }, ms); })]);
 }
+// A fresh sign-in token. If the saved one has expired, renew it quietly instead of stopping.
+async function wdToken(renew) {
+  try {
+    if (renew) {
+      var r = await wdTimeout(sb.auth.refreshSession(), 20000, "sign-in renewal");
+      var t1 = r && r.data && r.data.session && r.data.session.access_token;
+      if (t1) return t1;
+    }
+    var s = await wdTimeout(sb.auth.getSession(), 15000, "sign-in check");
+    var t2 = s.data && s.data.session && s.data.session.access_token;
+    if (t2 && !renew) {
+      var exp = s.data.session.expires_at || 0;   // seconds
+      if (exp && exp * 1000 - Date.now() < 120000) return await wdToken(true);   // about to expire: renew now
+    }
+    return t2 || null;
+  } catch (e) { return null; }
+}
 async function defineOne(it, fresh, hints) {
   try {
-    var s = await wdTimeout(sb.auth.getSession(), 15000, "sign-in check");
-    var tok = s.data && s.data.session && s.data.session.access_token;
+    var tok = await wdToken(false);
+    if (!tok) tok = await wdToken(true);
     if (!tok) return { kind: "auth" };
-    var resp = await fetch(SUPABASE_URL + "/functions/v1/filter-definition", { signal: AbortSignal.timeout(120000),
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok },
-      body: JSON.stringify({ mode: "lookup", term: it.entry.term, fresh: !!fresh, siblings: bSiblings(it), hints: hints || [], field: bField(it) })
-    });
+    var payload = JSON.stringify({ mode: "lookup", term: it.entry.term, fresh: !!fresh, siblings: bSiblings(it), hints: hints || [], field: bField(it) });
+    var send = function (t) {
+      return fetch(SUPABASE_URL + "/functions/v1/filter-definition", { signal: AbortSignal.timeout(120000),
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + t }, body: payload });
+    };
+    var resp = await send(tok);
+    if (resp.status === 401) {                     // expired in the meantime: renew once and try again
+      var tok2 = await wdToken(true);
+      if (tok2) resp = await send(tok2);
+    }
     var text = await resp.text(), data = null;
     try { data = JSON.parse(text); } catch (e) {}
     if (resp.status === 401) return { kind: "auth" };

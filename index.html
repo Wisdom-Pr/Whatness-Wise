@@ -676,9 +676,27 @@
     document.getElementById("wd-install-close").onclick = function () { help.style.display = "none"; };
     help.addEventListener("click", function (e) { if (e.target === help) help.style.display = "none"; });
   }
+  // The button always stays in place, so people never wonder where it went.
+  function setLabel(installed) {
+    var l = document.getElementById("wd-install-label");
+    if (l) l.textContent = installed ? "WiseDefine installed \u2713" : "Install WiseDefine";
+  }
   function hideInstall() {
-    var t = document.getElementById("wd-install-tab"); if (t) t.style.display = "none";
     try { localStorage.setItem("wd_installed", "1"); } catch (e) {}
+    setLabel(true);
+  }
+  function showInstalledInfo() {
+    document.getElementById("wd-install-steps").innerHTML =
+      "<p>WiseDefine is already installed on this device. You can open it from your home screen, Start menu or taskbar.</p>" +
+      "<p>To install it on another phone or computer, open <strong>wisedefine.wisdompro.tech</strong> there and tap <strong>Install WiseDefine</strong>.</p>" +
+      "<p><button type=\"button\" id=\"wd-copy-link\" style=\"margin-top:0;background:#3C6E4F\">Copy the link to share</button> <span id=\"wd-copy-ok\" style=\"font-size:12px;color:#3C6E4F\"></span></p>";
+    help.style.display = "flex";
+    var c = document.getElementById("wd-copy-link");
+    if (c) c.onclick = function () {
+      var url = "https://wisedefine.wisdompro.tech/";
+      var ok = function () { var o = document.getElementById("wd-copy-ok"); if (o) o.textContent = "Copied."; };
+      try { navigator.clipboard.writeText(url).then(ok, function () { window.prompt("Copy this link:", url); }); } catch (e) { window.prompt("Copy this link:", url); }
+    };
   }
   window.wdInstalled = wdInstalled;
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", place); else place();
@@ -687,9 +705,10 @@
     deferredInstallPrompt = e;
     // The browser offers installing again, so the app is not installed (for example it was removed): show the button.
     try { localStorage.removeItem("wd_installed"); } catch (x) {}
-    var t = document.getElementById("wd-install-tab"); if (t) t.style.display = "inline-flex";
+    setLabel(false);
   });
   window.wdInstallClick = function () {
+    if (!deferredInstallPrompt && wdInstalled()) { showInstalledInfo(); return; }
     if (deferredInstallPrompt) {
       deferredInstallPrompt.prompt();
       deferredInstallPrompt.userChoice.then(function (c) {
@@ -1612,11 +1631,11 @@ function WiseApp() {
             style={{
               all: "unset", cursor: "pointer", fontFamily: "ui-sans-serif, system-ui", fontSize: 13, fontWeight: 600,
               padding: "4px 12px 4px 5px", borderRadius: 3, color: PAPER, background: PINE, border: `1px solid ${PINE}`,
-              display: (window.wdInstalled && window.wdInstalled()) ? "none" : "inline-flex", alignItems: "center", gap: 6,
+              display: "inline-flex", alignItems: "center", gap: 6,
             }}
           >
             <img src="icon-192.png" alt="" style={{ width: 22, height: 22, borderRadius: "50%", background: PAPER }} />
-            Install WiseDefine
+            <span id="wd-install-label">{(window.wdInstalled && window.wdInstalled()) ? "WiseDefine installed \u2713" : "Install WiseDefine"}</span>
           </button>
         </div>
 

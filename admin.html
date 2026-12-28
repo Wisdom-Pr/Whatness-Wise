@@ -357,8 +357,7 @@ async function polishReviewHeld() {
   var rows = reviewRows.slice();
   if (!rows.length) { msg.textContent = "Nothing held."; return; }
   if (!confirm("Polish " + rows.length + " held definition(s) with the checker's notes? About half a cent each.")) return;
-  var s; try { s = await wdTimeout(sb.auth.getSession(), 15000, "sign-in check"); } catch (e) { msg.textContent = "The sign-in check is not answering. Close other WiseDefine tabs and press Ctrl+F5."; return; }
-  var tok = s.data && s.data.session && s.data.session.access_token;
+  var tok = await wdToken(false);
   if (!tok) { msg.textContent = "Please sign in again."; return; }
   var passed = 0, still = 0, failed = 0;
   for (var k = 0; k < rows.length; k++) {
@@ -366,6 +365,7 @@ async function polishReviewHeld() {
     var notes = (ans.review && ans.review.fix_instructions) || [];
     if (!term) { failed++; continue; }
     msg.textContent = "Polishing " + (k + 1) + " of " + rows.length + ": “" + term + "”…";
+    tok = (await wdToken(false)) || tok;
     try {
       var resp = await fetch(SUPABASE_URL + "/functions/v1/filter-definition", { signal: AbortSignal.timeout(120000),
         method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok },
@@ -906,8 +906,7 @@ async function rcEntries() {
   return all;
 }
 async function rcCall(body) {
-  var s; try { s = await wdTimeout(sb.auth.getSession(), 15000, "sign-in check"); } catch (e) { return { status: 0, text: "sign-in check timed out" }; }
-  var tok = s.data && s.data.session && s.data.session.access_token;
+  var tok = await wdToken(false);
   if (!tok) return { auth: true };
   var resp;
   try {

@@ -189,7 +189,7 @@ def new_page(template, entry, related):
     s = re.sub(r'(<a class="cta" href="\.\./\?q=)[^"]*(">Open “).*?(” in the WiseDefine app</a>)',
                lambda m: m.group(1) + urllib.parse.quote(term) + m.group(2) + esc(term) + m.group(3), s, count=1)
     rel_items = "".join(f'<li><a href="{esc(r["page"].split("/")[-1])}">{esc(r["term"])}</a> · {esc(r.get("domain") or r.get("field") or "")}</li>' for r in related)
-    s = re.sub(r"<h2>Related terms in .*?</h2>\s*<ul class=\"rel\">.*?</ul>",
+    s = re.sub(r"<h2>Related terms[^<]*</h2>\s*<ul class=\"rel\">.*?</ul>",
                lambda m: (f'<h2>Related terms in {esc(entry["domain"])}</h2>\n<ul class="rel">{rel_items}</ul>') if related else "", s, count=1, flags=re.S)
     assert t_old  # template sanity
     write(p("terms", pid + ".html"), s)

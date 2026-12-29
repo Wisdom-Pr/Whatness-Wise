@@ -1142,7 +1142,30 @@ function ShareRow({ entry }) {
   );
 }
 
-function EntryCard({ entry, entries, expanded, onToggle }) {
+// "Related terms": words in the library that this definition uses, or that use it.
+// Built from the library itself (related.json), so it costs nothing to show.
+function RelatedRow({ entry, related, byId, onOpen }) {
+  const ids = (related && related[entry.id]) || [];
+  const items = ids.map((i) => byId.get(i)).filter(Boolean);
+  if (!items.length || !onOpen) return null;
+  const chip = {
+    font: "600 12.5px ui-sans-serif, system-ui", color: CRIMSON, background: "#fff",
+    border: `1px solid ${RULE}`, borderRadius: 14, padding: "3px 10px", cursor: "pointer",
+  };
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, marginTop: 10 }}>
+      <span style={{ fontFamily: "ui-sans-serif, system-ui", fontSize: 12, color: "#6b6b72", marginRight: 2 }}>Related terms:</span>
+      {items.map((r) => (
+        <button key={r.id} type="button" style={chip} title={r.domain || ""}
+          onClick={() => { onOpen(r); try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch (e) {} }}>
+          {capFirst(r.term)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function EntryCard({ entry, entries, expanded, onToggle, related, byId, onOpen }) {
   const pairEntry = entry.pair ? entries.find((e) => e.id === entry.pair) : null;
   return (
     <div style={{ borderBottom: `1px solid ${RULE}`, padding: "18px 0" }}>
@@ -1191,6 +1214,7 @@ function EntryCard({ entry, entries, expanded, onToggle }) {
       </p>
       <StatusNote status={entry.fields.status} review={entry.fields.review} />
       <ShareRow entry={entry} />
+      <RelatedRow entry={entry} related={related} byId={byId} onOpen={onOpen} />
       {expanded && (
         <div style={{ marginTop: 14, background: "#FDFCF7", border: `1px solid ${RULE}`, borderRadius: 3, padding: "10px 14px" }}>
           <FieldRow label="Category" value={entry.fields.category} />
@@ -1365,6 +1389,7 @@ function WiseApp() {
   const [lookupLoading, setLookupLoading] = useState(false);
   const [lookupError, setLookupError] = useState("");
   const [library, setLibrary] = useState([]);
+  const [related, setRelated] = useState({});
   const [suggestOpen, setSuggestOpen] = useState(false);
   const [activeSuggest, setActiveSuggest] = useState(-1);
 
@@ -1389,6 +1414,7 @@ function WiseApp() {
       });
       if (all.length) setLibrary(all);
     });
+    load("related.json").then((r) => { if (r && typeof r === "object") setRelated(r); }).catch(() => {});
   }, []);
 
   // Opening the app from a term page (?q=Stress) shows that term straight away.
@@ -1433,6 +1459,8 @@ function WiseApp() {
     const have = new Set(homeEntries.map((e) => e.id));
     return [...homeEntries, ...library.filter((e) => !have.has(e.id))];
   }, [homeEntries, library]);
+
+  const byId = React.useMemo(() => new Map(allEntries.map((e) => [e.id, e])), [allEntries]);
 
   // A term can also be found by its other names (e.g. "ADHD", "flu").
   // The term itself, the term without its "(field)" label, then its other names.
@@ -1768,6 +1796,9 @@ function WiseApp() {
                 key={entry.id}
                 entry={entry}
                 entries={allEntries}
+                related={related}
+                byId={byId}
+                onOpen={pickSuggestion}
                 expanded={expandedId === entry.id}
                 onToggle={() => setExpandedId(expandedId === entry.id ? null : entry.id)}
               />
@@ -1788,6 +1819,9 @@ function WiseApp() {
                       key={"home-" + entry.id}
                       entry={entry}
                       entries={allEntries}
+                      related={related}
+                      byId={byId}
+                      onOpen={pickSuggestion}
                       expanded={expandedId === entry.id}
                       onToggle={() => setExpandedId(expandedId === entry.id ? null : entry.id)}
                     />

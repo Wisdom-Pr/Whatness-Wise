@@ -20,6 +20,8 @@ jobs:
           python-version: "3.12"
       - name: Sync the library
         run: python tools/library_sync.py
+      - name: Link related terms
+        run: python tools/related.py
       - name: Save the changes
         run: |
           if [ -n "$(git status --porcelain)" ]; then

@@ -1127,7 +1127,8 @@ async function loadBatch() {
   });
   B.rows = {};
   for (var from = 0; ; from += 1000) {
-    var r = await sb.from("batch_definitions").select("*").range(from, from + 999);
+    // A fixed order keeps the pages from overlapping or skipping rows while others are being updated.
+    var r = await sb.from("batch_definitions").select("*").order("item_id", { ascending: true }).range(from, from + 999);
     if (r.error) {
       bel("b-cards").innerHTML = '<div style="font-size:13px;color:#A6363C">Run batch-setup in the Supabase SQL Editor first. (' + esc(r.error.message) + ')</div>';
       bel("b-start").disabled = true;
